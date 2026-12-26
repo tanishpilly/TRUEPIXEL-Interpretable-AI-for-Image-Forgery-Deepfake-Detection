@@ -1,7 +1,7 @@
 {
   "real_hf": false,
-  "passed": 28,
-  "total": 28,
+  "passed": 29,
+  "total": 29,
   "checks": [
     [
       "V1 /api/health",
@@ -17,6 +17,11 @@
       "V2 /api/models/registry",
       true,
       "total=13"
+    ],
+    [
+      "V2 AASIST ONNX detector ready (no PyTorch)",
+      true,
+      "aasist-onnx-asvspoof2019-mit-v1"
     ],
     [
       "V2 YuNet ONNX face detector ready",
@@ -101,12 +106,12 @@
     [
       "V2 Audio mono 16k WAV",
       true,
-      "status=partial_model_unavailable verdict=INCONCLUSIVE score=None"
+      "engine=aasist_onnx status=completed verdict=LIKELY SPOOFED SPEECH (LAB MODEL) score=1.0"
     ],
     [
       "V2 Audio PDF export",
       true,
-      "bytes=62718"
+      "bytes=62969"
     ],
     [
       "V2 Audio stereo 44.1k resampling",

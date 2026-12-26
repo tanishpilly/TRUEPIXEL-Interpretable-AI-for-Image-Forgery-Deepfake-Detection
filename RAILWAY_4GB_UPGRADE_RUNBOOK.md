@@ -20,8 +20,10 @@ Current Railway production plan limit (verified via RailQL `railway.memory.limit
 
 - **With `TRUEPIXEL_MAX_ACTIVE_V2_MODELS=1` (default):** backend auto-evicts inactive lazy V2 models between modalities, keeping peak RSS around **~1.3–1.9 GB** inside a **4 GB** Railway container!
 
-## 3. Steps After Upgrading Railway to 4 GB RAM
-1. In **Railway → `truepixel-backend` → Settings → Resources**, upgrade memory limit to **4 GB** (do not change billing programmatically).
+## 3. Steps After Upgrading Railway to Hobby Plan (up to 8 GB RAM per replica)
+1. In **Railway → Workspace (`tanishpilly's Projects`) → Settings → Plans / Billing**, upgrade from **Trial** (1 GB RAM cap per replica) to **Hobby** (\$5/month, includes \$5 usage credit; automatically scales up to **8 GB RAM / 8 vCPU per replica**, billed per second at \$10/GB-month RAM).
+   - *Note:* Railway does **not** have a manual "4 GB RAM" slider inside service Settings — vertical RAM scaling is automatic up to the plan's per-replica limit. Keep `numReplicas: 1` (already configured).
+   - *Do not change billing programmatically.*
 2. In **Railway → `truepixel-backend` → Variables**, set:
    - `TRUEPIXEL_ENABLE_V2_MODELS=1`
    - `TRUEPIXEL_MAX_ACTIVE_V2_MODELS=1`

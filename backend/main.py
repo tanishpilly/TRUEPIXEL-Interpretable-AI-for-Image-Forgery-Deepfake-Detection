@@ -154,6 +154,7 @@ def health(db: Session = Depends(get_db)):
             "video_deepfake_detector": bool(video_detector.loaded),
             "videomae_spatiotemporal_detector": bool(video_detector.videomae_loaded),
             "audio_deepfake_detector": bool(audio_detector.loaded),
+            "aasist_onnx_detector": bool(audio_detector.aasist.loaded),
         },
         "face_detector": video_detector.face_detector_kind,
         "max_active_v2_models": MAX_ACTIVE_V2_MODELS,

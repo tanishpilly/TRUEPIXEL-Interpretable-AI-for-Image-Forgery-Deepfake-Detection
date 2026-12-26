@@ -108,9 +108,11 @@ def run_all() -> dict:
     ids = {m["id"] for m in reg.get("models", [])}
     check(
         "V2 /api/models/registry",
-        r.status_code == 200 and {"commfor_ai_detector", "forgery_detector", "ai_generated_detector", "generator_attribution", "video_deepfake_detector", "videomae_spatiotemporal_detector", "audio_deepfake_detector", "opencv_yunet_face", "aasist_audio_candidate", "c2pa_verifier", "synthid_verifier", "yolo_face_object_tracker"}.issubset(ids),
+        r.status_code == 200 and {"commfor_ai_detector", "forgery_detector", "ai_generated_detector", "generator_attribution", "video_deepfake_detector", "videomae_spatiotemporal_detector", "audio_deepfake_detector", "aasist_onnx_detector", "opencv_yunet_face", "c2pa_verifier", "synthid_verifier", "yolo_face_object_tracker"}.issubset(ids),
         f"total={reg.get('summary', {}).get('total_registered')}",
     )
+    aasist = next(m for m in reg["models"] if m["id"] == "aasist_onnx_detector")
+    check("V2 AASIST ONNX detector ready (no PyTorch)", aasist["loaded"] is True and aasist["inference_status"] == "inference_ready", aasist["version"])
     yunet = next(m for m in reg["models"] if m["id"] == "opencv_yunet_face")
     check("V2 YuNet ONNX face detector ready", yunet["loaded"] is True and yunet["inference_status"] == "inference_ready", yunet["version"])
     vmae = next(m for m in reg["models"] if m["id"] == "videomae_spatiotemporal_detector")
@@ -189,8 +191,8 @@ def run_all() -> dict:
     ad = r.json()
     check(
         "V2 Audio mono 16k WAV",
-        r.status_code == 200 and ad["result"].get("waveform_url") and ad["result"].get("spectrogram_url"),
-        f"status={ad.get('status')} verdict={ad.get('final_verdict')} score={ad.get('primary_score')}",
+        r.status_code == 200 and ad["status"] == "completed" and ad.get("result", {}).get("engine_used") in ("aasist_onnx", "wav2vec2_v2"),
+        f"engine={ad.get('result', {}).get('engine_used')} status={ad.get('status')} verdict={ad.get('final_verdict')} score={ad.get('primary_score')}",
     )
     r_pdf_a = client.post(f"/api/multimodal/{ad['id']}/export?format=pdf")
     dl_a = client.get(r_pdf_a.json()["download_url"])

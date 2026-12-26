@@ -38,6 +38,7 @@ from backend.config import (
     MAX_RSS_MB,
     RUNTIME_DIR,
 )
+from backend.models.aasist_onnx_detector import AasistOnnxDetector
 from backend.runtime_metrics import get_runtime_memory_mb, memory_pressure_exceeded
 
 try:
@@ -264,6 +265,11 @@ class AudioForensicsService:
         self.loaded = False
         self.load_error: str | None = None
         self.last_status = "unloaded_lazy"
+        # Tier 1 zero-PyTorch MIT ONNX anti-spoofing baseline (1.54 MB, safe inside 1 GB RAM)
+        self.aasist = AasistOnnxDetector()
+
+    def aasist_metadata_dict(self) -> dict[str, Any]:
+        return self.aasist.metadata_dict()
 
     def unload(self) -> bool:
         """Release cached weights from RAM to reclaim memory on constrained hosts."""
@@ -375,6 +381,9 @@ class AudioForensicsService:
         is_silent = acoustic["is_mostly_silent"]
 
         model_ready = self.ensure_loaded()
+        aasist_res: dict[str, Any] | None = None
+        if not is_silent and not too_short:
+            aasist_res = self.aasist.analyze_waveform(y, max_segments=max_segments)
         segments: list[dict[str, Any]] = []
         seg_scores: list[float] = []
 
@@ -413,6 +422,18 @@ class AudioForensicsService:
 
         suspicious_segments = [seg for seg in segments if seg["suspicious"]]
 
+        engine_used = None
+        active_model_name = "Wav2Vec2 Synthetic Speech Detector V2"
+        active_model_version = self.version
+        active_weight_source = f"https://huggingface.co/{self.repo_id}"
+        active_license = "Apache-2.0"
+        active_segments = segments
+        active_suspicious = suspicious_segments
+        domain_caveat = (
+            "Audio anti-spoofing is NOT universal: modern zero-shot voice cloners, telephony codecs, "
+            "heavy noise, and AI-generated music can evade or trigger speech anti-spoofing models."
+        )
+
         if is_silent:
             verdict = "INCONCLUSIVE"
             agg_score = None
@@ -420,12 +441,9 @@ class AudioForensicsService:
         elif too_short:
             verdict = "INCONCLUSIVE"
             agg_score = None
-            reasoning = f"Audio duration ({dur:.2f}s) is too short (< 0.8s) for reliable Wav2Vec2 synthetic-speech classification."
-        elif not model_ready or not seg_scores:
-            verdict = "INCONCLUSIVE"
-            agg_score = None
-            reasoning = self.load_error or "Pretrained audio deepfake model unavailable; acoustic features and spectrograms generated only."
-        else:
+            reasoning = f"Audio duration ({dur:.2f}s) is too short (< 0.8s) for reliable synthetic-speech classification."
+        elif model_ready and seg_scores:
+            engine_used = "wav2vec2_v2"
             agg_score = round(float(0.55 * np.median(seg_scores) + 0.45 * np.mean(seg_scores)), 4)
             if agg_score >= 0.65:
                 verdict = "LIKELY SYNTHETIC / AI-GENERATED AUDIO"
@@ -445,26 +463,70 @@ class AudioForensicsService:
                     f"Borderline or mixed acoustic predictions across segments (aggregated score {agg_score:.3f}). "
                     "Manual review recommended."
                 )
+        elif aasist_res and aasist_res.get("status") == "completed" and aasist_res.get("spoof_probability") is not None:
+            engine_used = "aasist_onnx"
+            active_model_name = "AASIST Speech Anti-Spoofing (ONNX Runtime)"
+            active_model_version = aasist_res["model_version"]
+            active_weight_source = "https://huggingface.co/SpeechAntiSpoofingBenchmarks/AASIST (aasist.onnx)"
+            active_license = "MIT (clovaai/aasist, NAVER Corp.)"
+            active_segments = aasist_res.get("segments", [])
+            active_suspicious = aasist_res.get("suspicious_segments", [])
+            agg_score = float(aasist_res["spoof_probability"])
+            domain_caveat = aasist_res.get("domain_caveat", domain_caveat)
+            if agg_score >= 0.65:
+                verdict = "LIKELY SPOOFED SPEECH (LAB MODEL)"
+                reasoning = (
+                    f"MIT AASIST ONNX (1.54 MB, no PyTorch) scored aggregated spoof probability at {agg_score:.3f} "
+                    f"across {len([s for s in active_segments if s.get('synthetic_score') is not None])} window(s). "
+                    "IMPORTANT: AASIST is strong on lab ASVspoof2019_LA (0.83% EER) but weak on real-world InTheWild (43.01% EER) — "
+                    "do NOT treat this as universal proof of AI-generated audio."
+                )
+            elif agg_score <= 0.35:
+                verdict = "LIKELY BONA FIDE SPEECH (LAB MODEL)"
+                reasoning = (
+                    f"MIT AASIST ONNX (1.54 MB, no PyTorch) scored aggregated spoof probability at {agg_score:.3f} "
+                    f"(bona fide {1.0 - agg_score:.3f}). IMPORTANT: low spoof score does NOT guarantee real-world authenticity "
+                    "(InTheWild EER: 43.01%, DeepVoice EER: 46.02%)."
+                )
+            else:
+                verdict = "INCONCLUSIVE"
+                reasoning = (
+                    f"Borderline AASIST ONNX spoof score ({agg_score:.3f}). Given the lab-vs-real-world EER gap "
+                    "(0.83% ASVspoof2019_LA vs. 43.01% InTheWild), this recording is marked INCONCLUSIVE."
+                )
+        else:
+            verdict = "INCONCLUSIVE"
+            agg_score = None
+            reasoning = self.load_error or "Pretrained audio deepfake models unavailable; acoustic features and spectrograms generated only."
+
+        final_status = (
+            "completed"
+            if (engine_used is not None and not is_silent and not too_short)
+            else ("inconclusive_input" if (is_silent or too_short) else "partial_model_unavailable")
+        )
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         gc.collect()
         return {
-            "status": "completed" if (model_ready and not is_silent and not too_short) else ("inconclusive_input" if (is_silent or too_short) else "partial_model_unavailable"),
-            "model_name": "Wav2Vec2 Synthetic Speech Detector V2",
-            "model_version": self.version,
-            "weight_source": f"https://huggingface.co/{self.repo_id}",
-            "license": "Apache-2.0",
+            "status": final_status,
+            "engine_used": engine_used,
+            "model_name": active_model_name,
+            "model_version": active_model_version,
+            "weight_source": active_weight_source,
+            "license": active_license,
             "final_verdict": verdict,
             "synthetic_audio_score": agg_score,
             "reasoning": reasoning,
+            "domain_caveat": domain_caveat,
+            "aasist_onnx": aasist_res,
             "audio_metadata": audio_meta,
             "acoustic_features": acoustic,
             "waveform_rel_path": _to_rel(wave_path),
             "waveform_url": f"/media/{_to_rel(wave_path)}" if _to_rel(wave_path) else None,
             "spectrogram_rel_path": _to_rel(spec_path),
             "spectrogram_url": f"/media/{_to_rel(spec_path)}" if _to_rel(spec_path) else None,
-            "segments": segments,
-            "suspicious_segments": suspicious_segments,
-            "limitations": self.metadata_dict()["limitations"],
+            "segments": active_segments,
+            "suspicious_segments": active_suspicious,
+            "limitations": (aasist_res.get("limitations") if engine_used == "aasist_onnx" and aasist_res else self.metadata_dict()["limitations"]),
             "inference_ms": elapsed_ms,
         }

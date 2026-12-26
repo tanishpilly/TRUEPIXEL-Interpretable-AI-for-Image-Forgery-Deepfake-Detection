@@ -76,6 +76,8 @@ VIDEO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_VIDEO_DF_REPO", "dima806/deepfake_vs_
 VIDEO_SPATIOTEMPORAL_REPO = os.getenv("TRUEPIXEL_VIDEO_MAE_REPO", "Vansh180/VideoMae-ffc23-deepfake-detector")
 ENABLE_VIDEO_SPATIOTEMPORAL = os.getenv("TRUEPIXEL_ENABLE_VIDEOMAE", "1").strip().lower() not in ("0", "false", "no")
 AUDIO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_AUDIO_DF_REPO", "MelodyMachine/Deepfake-audio-detection-V2")
+AASIST_ONNX_PATH = TRAINED_MODELS_DIR / "aasist" / "aasist.onnx"
+ENABLE_AASIST_ONNX = os.getenv("TRUEPIXEL_ENABLE_AASIST_ONNX", "1").strip().lower() not in ("0", "false", "no")
 YUNET_MODEL_PATH = TRAINED_MODELS_DIR / "yunet" / "face_detection_yunet_2023mar.onnx"
 # Allow lazy HF download/loading in local/GPU envs; set "0" on constrained 1 GB containers if desired
 ENABLE_V2_LAZY_MODELS = os.getenv("TRUEPIXEL_ENABLE_V2_MODELS", "1").strip().lower() not in ("0", "false", "no")

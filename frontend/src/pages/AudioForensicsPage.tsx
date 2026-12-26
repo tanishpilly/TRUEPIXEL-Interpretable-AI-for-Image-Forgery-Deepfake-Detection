@@ -60,14 +60,14 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="Multimodal V2 · Synthetic Speech & Voice Cloning"
+        eyebrow="Multimodal V2 · Synthetic Speech & Anti-Spoofing"
         title="Audio Forensics"
-        subtitle="Uses Wav2Vec2 acoustic anti-spoofing (MelodyMachine/Deepfake-audio-detection-V2, Apache-2.0) across sliding 4-second windows with waveform and spectrogram analysis. Never uses Whisper/ASR transcripts as authenticity evidence."
+        subtitle="Runs MIT AASIST ONNX (1.54 MB, ONNX Runtime — no PyTorch) safely inside 1 GB RAM, plus optional Wav2Vec2-V2 (Apache-2.0) when enabled. Never uses Whisper/ASR transcripts as authenticity evidence."
       />
 
       {!v2LazyEnabled && (
         <InlineAlert tone="warn">
-          Wav2Vec2 anti-spoofing weights (361 MB) are disabled on this 1 GB cloud container (TRUEPIXEL_ENABLE_V2_MODELS=0) to prevent OOM crashes. Audio decoding, acoustic metrics, waveform, spectrogram, and PDF export still run live; upgrade backend RAM to ≥ 4 GB (or run locally) for full synthetic-speech scoring.
+          AASIST ONNX (1.54 MB, MIT) runs locally via ONNX Runtime without PyTorch. The larger Wav2Vec2-V2 model (361 MB) remains disabled under TRUEPIXEL_ENABLE_V2_MODELS=0. Note: AASIST is an ASVspoof2019 lab baseline (0.83% in-domain EER vs. 43.01% InTheWild EER) and does NOT detect every AI-generated voice.
         </InlineAlert>
       )}
 
@@ -116,9 +116,11 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
 
       {result && (
         <div className="space-y-6">
-          <div className={`${(result.final_verdict || '').includes('SYNTHETIC') ? 'verdict-panel-ai' : (result.final_verdict || '').includes('HUMAN') ? 'verdict-panel-real' : 'verdict-panel-inconclusive'} p-6 flex flex-wrap items-start justify-between gap-4`}>
+          <div className={`${(result.final_verdict || '').includes('SYNTHETIC') || (result.final_verdict || '').includes('SPOOFED') ? 'verdict-panel-ai' : (result.final_verdict || '').includes('HUMAN') || (result.final_verdict || '').includes('BONA FIDE') ? 'verdict-panel-real' : 'verdict-panel-inconclusive'} p-6 flex flex-wrap items-start justify-between gap-4`}>
             <div className="space-y-1.5 max-w-3xl">
-              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">Audio Ruling · {result.id}</div>
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">
+                Audio Ruling · {result.id}{r.engine_used ? ` · ${r.engine_used.toUpperCase()}` : ''}
+              </div>
               <h2 className="font-editorial text-4xl text-[#F2EFE9] leading-none">{result.final_verdict}</h2>
               <p className="text-[13px] text-[#D7D1C8] leading-relaxed pt-1">{result.summary}</p>
             </div>
@@ -126,6 +128,26 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
               <Download className="w-3.5 h-3.5 text-[#C96A3A]" /> PDF Report
             </button>
           </div>
+
+          {r.aasist_onnx && r.aasist_onnx.status === 'completed' && (
+            <div className="bg-[#1B1711] border border-[#C48F3F]/35 p-4 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#E0BC7A]">
+                  AASIST ONNX (MIT · 1.54 MB · {r.aasist_onnx.runtime}) — Lab vs. Real-World Context
+                </span>
+                <span className="font-mono text-[#F2EFE9]">
+                  Spoof: {(r.aasist_onnx.spoof_probability * 100).toFixed(1)}% · Bona fide: {(r.aasist_onnx.bonafide_probability * 100).toFixed(1)}% · {r.aasist_onnx.inference_ms} ms
+                </span>
+              </div>
+              <p className="text-[11px] text-[#E3C68F] leading-relaxed">{r.aasist_onnx.domain_caveat}</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-[#2A2723] border border-[#2A2723] font-mono text-[10px]">
+                <div className="bg-[#14120F] px-2.5 py-1.5"><span className="text-[#7E776D]">ASVspoof2019 LA (lab):</span> <span className="text-[#9CC7A8]">0.83% EER</span></div>
+                <div className="bg-[#14120F] px-2.5 py-1.5"><span className="text-[#7E776D]">ASVspoof2021 LA:</span> <span className="text-[#E0BC7A]">12.35% EER</span></div>
+                <div className="bg-[#14120F] px-2.5 py-1.5"><span className="text-[#7E776D]">InTheWild (real):</span> <span className="text-[#E09393]">43.01% EER</span></div>
+                <div className="bg-[#14120F] px-2.5 py-1.5"><span className="text-[#7E776D]">DeepVoice:</span> <span className="text-[#E09393]">46.02% EER</span></div>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-px bg-[#2A2723] border border-[#2A2723] font-mono text-xs">
             {[
