@@ -5,6 +5,6 @@
   "buildCommand": "cd frontend && npm run build",
   "outputDirectory": "frontend/dist",
   "rewrites": [
-    { "source": "/((?!assets/|favicon.ico).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|media/|favicon.ico).*)", "destination": "/index.html" }
   ]
 }

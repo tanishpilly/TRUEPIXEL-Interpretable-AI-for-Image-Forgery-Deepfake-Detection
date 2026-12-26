@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { api } from './services/api';
+import { api, IS_BACKEND_UNCONFIGURED_PROD } from './services/api';
 import type { DemoSample, HistorySummary, Investigation, PageId } from './types/forensics';
 import { CommandCenterPage } from './pages/CommandCenterPage';
 import { ImageScannerPage } from './pages/ImageScannerPage';
@@ -60,6 +60,12 @@ export default function App() {
   const [backendErr, setBackendErr] = useState<string | null>(null);
 
   const loadSystemState = async () => {
+    if (IS_BACKEND_UNCONFIGURED_PROD) {
+      setBackendErr(
+        'TRUEPIXEL ML backend is not connected yet. Deploy the FastAPI Docker backend (Render / Railway / HF Spaces) and set VITE_API_BASE_URL in Vercel Environment Variables, then redeploy.'
+      );
+      return;
+    }
     try {
       setBackendErr(null);
       const [m, d, h, s] = await Promise.all([
@@ -73,7 +79,7 @@ export default function App() {
       setHistory(h.items || []);
       setSamples(s.samples || []);
     } catch (e: any) {
-      setBackendErr(e.message || 'Unable to reach FastAPI backend on port 8000.');
+      setBackendErr(e.message || 'Unable to reach the TRUEPIXEL FastAPI backend.');
     }
   };
 

@@ -1,6 +1,7 @@
 import type { DemoSample, HistorySummary, Investigation } from '../types/forensics';
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+export const IS_BACKEND_UNCONFIGURED_PROD = !import.meta.env.DEV && !API_BASE;
 
 export function resolveApiUrl(path: string | null | undefined): string {
   if (!path) return '';
@@ -36,18 +37,55 @@ function hydrateInvestigation(inv: Investigation): Investigation {
   };
 }
 
+function isJsonResponse(res: Response): boolean {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  return ct.includes('application/json') || ct.includes('+json');
+}
+
+function friendlyNonJsonError(status: number, url: string): string {
+  if (IS_BACKEND_UNCONFIGURED_PROD) {
+    return (
+      'TRUEPIXEL backend API is not connected to this Vercel deployment yet. ' +
+      'Deploy the FastAPI Docker backend (Render / Railway / HF Spaces) and set ' +
+      'VITE_API_BASE_URL in Vercel Environment Variables, then redeploy.'
+    );
+  }
+  const target = url ? ` (${url})` : '';
+  return (
+    `Backend returned a non-JSON response (HTTP ${status})${target}. ` +
+    'Verify that VITE_API_BASE_URL points to the running TRUEPIXEL FastAPI service and CORS allows this origin.'
+  );
+}
+
 async function handleJson<T>(res: Response): Promise<T> {
+  const jsonOk = isJsonResponse(res);
+
   if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const err = await res.json();
-      msg = err.detail || err.message || msg;
-    } catch {
-      msg = await res.text();
+    let msg = `Request failed (HTTP ${res.status})`;
+    if (jsonOk) {
+      try {
+        const err = await res.json();
+        msg = err.detail || err.message || msg;
+      } catch {
+        // Keep clean HTTP status message rather than exposing raw parser output
+      }
+    } else {
+      msg = friendlyNonJsonError(res.status, res.url);
     }
     throw new Error(msg);
   }
-  return res.json();
+
+  if (!jsonOk) {
+    throw new Error(friendlyNonJsonError(res.status, res.url));
+  }
+
+  try {
+    return await res.json();
+  } catch {
+    throw new Error(
+      `Backend returned malformed JSON (HTTP ${res.status}). Check backend logs and API routing.`
+    );
+  }
 }
 
 export const api = {
