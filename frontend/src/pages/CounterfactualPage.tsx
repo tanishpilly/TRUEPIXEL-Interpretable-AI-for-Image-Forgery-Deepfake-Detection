@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Loader2, Target } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { EmptyInvestigationState, SectionHeader } from '../components/ShellComponents';
+import { EmptyInvestigationState, InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { Investigation, PageId } from '../types/forensics';
 
@@ -15,13 +15,15 @@ export function CounterfactualPage({
   onNavigate: (p: PageId) => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const [region, setRegion] = useState({ x: 0.25, y: 0.22, w: 0.30, h: 0.30 });
+  const [region, setRegion] = useState({ x: 0.25, y: 0.22, w: 0.3, h: 0.3 });
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [method, setMethod] = useState('compare_all');
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!investigation) return <EmptyInvestigationState moduleName="Counterfactual Investigation" onNavigate={onNavigate} />;
+  if (!investigation) {
+    return <EmptyInvestigationState moduleName="Counterfactual Investigation" onNavigate={onNavigate} />;
+  }
 
   const latest = investigation.counterfactuals?.[investigation.counterfactuals.length - 1] || null;
 
@@ -55,18 +57,19 @@ export function CounterfactualPage({
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="FLAGSHIP INNOVATION 3 • PERTURBATION EXPLAINABILITY"
+        eyebrow="Darkroom Probe · Perturbation Explainability"
         title="Counterfactual Investigation"
-        subtitle="Click and drag directly on the image to select a suspicious region, mask it with one or four masking strategies, rerun the classifier, and inspect the prediction shift."
+        subtitle="Drag directly over the specimen to select a suspicious region, apply one or all four masking strategies, rerun CASIA V2, and measure the resulting prediction shift."
       />
 
-      {error && <div className="rounded-xl bg-rose-500/15 border border-rose-500/35 px-4 py-3 text-sm text-rose-200">{error}</div>}
+      {error && <InlineAlert tone="error">{error}</InlineAlert>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="glass-panel rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-white">1. Drag to Select Region</span>
-            <span className="font-mono text-cyan-300">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-px bg-[#2A2723] border border-[#2A2723]">
+        {/* Left: Interactive Region Selector */}
+        <div className="lg:col-span-6 bg-[#0E0D0B] p-5 space-y-4">
+          <div className="flex items-center justify-between text-[11px] font-mono border-b border-[#23201C] pb-2.5">
+            <span className="uppercase tracking-[0.14em] text-[#D7D1C8]">01 · Select Region</span>
+            <span className="text-[#C96A3A]">
               x={region.x.toFixed(2)} y={region.y.toFixed(2)} w={region.w.toFixed(2)} h={region.h.toFixed(2)}
             </span>
           </div>
@@ -92,25 +95,29 @@ export function CounterfactualPage({
             }}
             onMouseUp={() => setDragStart(null)}
             onMouseLeave={() => setDragStart(null)}
-            className="relative select-none rounded-xl overflow-hidden border border-slate-700 bg-black cursor-crosshair"
+            className="relative select-none overflow-hidden border border-[#2A2723] bg-[#0A0908] cursor-crosshair"
           >
             <img src={investigation.image_url} alt="Select region" className="w-full block pointer-events-none" />
             <div
-              className="absolute border-2 border-cyan-400 bg-cyan-400/20 shadow-[0_0_20px_rgba(6,182,212,0.45)] pointer-events-none"
+              className="absolute border border-dashed border-[#C96A3A] bg-[#C96A3A]/15 pointer-events-none"
               style={{
                 left: `${region.x * 100}%`,
                 top: `${region.y * 100}%`,
                 width: `${region.w * 100}%`,
                 height: `${region.h * 100}%`,
               }}
-            />
+            >
+              <span className="absolute -top-5 left-0 bg-[#11100E]/90 border border-[#C96A3A]/60 px-1.5 py-0.5 text-[9px] font-mono text-[#E8A582] whitespace-nowrap">
+                PROBE ROI
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <select
               value={method}
               onChange={(e) => setMethod(e.target.value)}
-              className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200"
+              className="bg-[#171512] border border-[#3C3731] px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#C96A3A]"
             >
               <option value="compare_all">Compare All 4 Mask Methods</option>
               <option value="blur">Gaussian Blur</option>
@@ -121,60 +128,89 @@ export function CounterfactualPage({
             <button
               onClick={handleRun}
               disabled={running}
-              className="px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-cyan-500 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1.5"
+              className="px-4 py-2 bg-[#C96A3A] hover:bg-[#D87A4A] text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-[#11100E] disabled:opacity-50 inline-flex items-center gap-1.5 transition"
             >
               {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Target className="w-3.5 h-3.5" />}
-              {running ? 'Testing Perturbation…' : 'Run Counterfactual Probe'}
+              {running ? 'Running Probe…' : 'Run Probe'}
             </button>
           </div>
         </div>
 
-        <div className="glass-panel rounded-2xl p-5 space-y-4">
-          <div className="text-sm font-semibold text-white">2. Perturbation Sensitivity Results</div>
+        {/* Right: Delta Readout & Comparison */}
+        <div className="lg:col-span-6 bg-[#171512] p-5 space-y-5">
+          <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#D7D1C8] border-b border-[#2A2723] pb-2.5">
+            02 · Sensitivity Readout
+          </div>
           {!latest ? (
-            <div className="text-xs text-slate-400 py-16 text-center">
-              Select a box on the left and click <strong>Run Counterfactual Probe</strong> to compare the original prediction against masked versions.
+            <div className="text-xs text-[#8E877D] py-20 text-center max-w-sm mx-auto leading-relaxed">
+              Draw a bounding box across the specimen on the left, choose a masking strategy, and click <strong className="text-[#F2EFE9]">Run Probe</strong> to observe score shifts.
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="rounded-xl bg-slate-900 border border-slate-800 p-3">
-                  <div className="text-[10px] font-mono text-slate-400">ORIGINAL</div>
-                  <div className="text-xl font-bold font-mono text-white">{(latest.original_prob * 100).toFixed(1)}%</div>
-                  <div className="text-[10px] text-slate-400">{latest.original_label}</div>
-                </div>
-                <div className="rounded-xl bg-slate-900 border border-slate-800 p-3">
-                  <div className="text-[10px] font-mono text-slate-400">MASKED</div>
-                  <div className="text-xl font-bold font-mono text-cyan-300">{(latest.masked_prob * 100).toFixed(1)}%</div>
-                  <div className="text-[10px] text-slate-400">{latest.masked_label}</div>
-                </div>
-                <div className="rounded-xl bg-slate-900 border border-slate-800 p-3">
-                  <div className="text-[10px] font-mono text-slate-400">DELTA (Δp)</div>
-                  <div className={`text-xl font-bold font-mono ${latest.delta_prob < 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {latest.delta_prob >= 0 ? '+' : ''}{(latest.delta_prob * 100).toFixed(1)}%
+              <div className="grid grid-cols-3 gap-px bg-[#2A2723] border border-[#2A2723] text-center">
+                <div className="bg-[#13110F] p-3.5">
+                  <div className="text-[9.5px] font-mono uppercase tracking-[0.14em] text-[#7E776D]">Original</div>
+                  <div className="text-2xl font-semibold font-mono text-[#F2EFE9] mt-1">
+                    {(latest.original_prob * 100).toFixed(1)}%
                   </div>
-                  <div className="text-[10px] text-slate-400">max shift</div>
+                  <div className="text-[10px] font-mono text-[#8E877D] mt-0.5">{latest.original_label}</div>
+                </div>
+                <div className="bg-[#13110F] p-3.5">
+                  <div className="text-[9.5px] font-mono uppercase tracking-[0.14em] text-[#7E776D]">Masked</div>
+                  <div className="text-2xl font-semibold font-mono text-[#C96A3A] mt-1">
+                    {(latest.masked_prob * 100).toFixed(1)}%
+                  </div>
+                  <div className="text-[10px] font-mono text-[#8E877D] mt-0.5">{latest.masked_label}</div>
+                </div>
+                <div className="bg-[#13110F] p-3.5">
+                  <div className="text-[9.5px] font-mono uppercase tracking-[0.14em] text-[#7E776D]">Delta (Δp)</div>
+                  <div
+                    className={`text-2xl font-semibold font-mono mt-1 ${
+                      latest.delta_prob < 0 ? 'text-[#9CC7A8]' : 'text-[#E0BC7A]'
+                    }`}
+                  >
+                    {latest.delta_prob >= 0 ? '+' : ''}
+                    {(latest.delta_prob * 100).toFixed(1)}%
+                  </div>
+                  <div className="text-[10px] font-mono text-[#8E877D] mt-0.5">max shift</div>
                 </div>
               </div>
 
               {latest.overlay_url && (
-                <img src={latest.overlay_url} alt="Masked preview" className="w-full max-h-48 object-contain rounded-xl border border-slate-700 bg-black" />
+                <div className="bg-[#0A0908] border border-[#2A2723] p-2">
+                  <img
+                    src={latest.overlay_url}
+                    alt="Masked preview"
+                    className="w-full max-h-48 object-contain"
+                  />
+                </div>
               )}
 
               <div className="h-44">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
-                    <XAxis dataKey="method" tick={{ fill: '#94A3B8', fontSize: 10 }} />
-                    <YAxis domain={[0, 100]} tick={{ fill: '#94A3B8', fontSize: 10 }} />
-                    <Tooltip contentStyle={{ background: '#0F172A', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }} />
-                    <Bar dataKey="original" name="Original %" fill="#64748B" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="masked" name="Masked %" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                  <BarChart data={chartData} margin={{ top: 6, right: 8, left: -16, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="2 3" stroke="#2A2723" vertical={false} />
+                    <XAxis dataKey="method" tick={{ fill: '#9E978C', fontSize: 10 }} axisLine={{ stroke: '#2A2723' }} tickLine={false} />
+                    <YAxis domain={[0, 100]} tick={{ fill: '#70695F', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(242,239,233,0.04)' }}
+                      contentStyle={{
+                        background: '#171512',
+                        border: '1px solid #3C3731',
+                        borderRadius: '2px',
+                        fontSize: 11.5,
+                        color: '#F2EFE9',
+                      }}
+                    />
+                    <Bar dataKey="original" name="Original %" fill="#5E5850" radius={[1, 1, 0, 0]} maxBarSize={24} />
+                    <Bar dataKey="masked" name="Masked %" fill="#C96A3A" radius={[1, 1, 0, 0]} maxBarSize={24} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
 
-              <p className="text-xs text-slate-300 leading-relaxed">{latest.explanation}</p>
+              <p className="text-[12.5px] text-[#C8C0B5] leading-relaxed border-t border-[#2A2723] pt-3">
+                {latest.explanation}
+              </p>
             </>
           )}
         </div>

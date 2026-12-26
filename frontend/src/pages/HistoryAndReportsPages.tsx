@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Download, FileJson, FileText, Loader2, Trash2 } from 'lucide-react';
-import { EmptyInvestigationState, SectionHeader, VerdictBadge } from '../components/ShellComponents';
+import React, { useMemo, useState } from 'react';
+import { Download, FileJson, FileText, Loader2, Search, Trash2 } from 'lucide-react';
+import { EmptyInvestigationState, InlineAlert, SectionHeader, VerdictBadge } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { HistorySummary, Investigation, PageId } from '../types/forensics';
 
@@ -14,79 +14,142 @@ export function HistoryPage({
   onDelete: (id: string) => void;
 }) {
   const [filter, setFilter] = useState<string>('all');
-  const shown = filter === 'all' ? history : history.filter((h) => h.source_type === filter);
+  const [query, setQuery] = useState<string>('');
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return history.filter((h) => {
+      if (filter !== 'all' && h.source_type !== filter) return false;
+      if (!q) return true;
+      return (
+        h.filename.toLowerCase().includes(q) ||
+        h.id.toLowerCase().includes(q) ||
+        h.sha256.toLowerCase().includes(q) ||
+        (h.final_verdict || '').toLowerCase().includes(q)
+      );
+    });
+  }, [history, filter, query]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <SectionHeader
-        eyebrow="PERSISTED SQLITE ARCHIVE"
+        eyebrow="Investigation Archive · SQLite Ledger"
         title="Investigation History"
-        subtitle="Browse, filter, re-open, or delete stored investigations. User uploads, dataset samples, and sandbox-generated demonstrations are strictly tagged separately."
-        action={
-          <div className="flex gap-1.5">
-            {['all', 'user_upload', 'dataset_sample', 'sandbox_generated'].map((f) => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-mono border ${
-                  filter === f ? 'bg-violet-500/25 border-violet-400 text-white' : 'glass-panel text-slate-400 hover:text-white'
-                }`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-        }
+        subtitle="Search, filter, reopen, or remove persisted forensic cases. User uploads, dataset samples, and sandbox demonstrations remain strictly separated."
       />
 
-      <div className="glass-panel rounded-2xl overflow-x-auto">
+      {/* Search & Source Filter Bar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-3.5 h-3.5 text-[#70695F] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search filename, case ID, SHA-256, or verdict…"
+            className="w-full bg-[#171512] border border-[#2A2723] focus:border-[#C96A3A] pl-9 pr-3 py-2 text-xs text-[#F2EFE9] placeholder-[#70695F] focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-wrap border border-[#2A2723] bg-[#13110F]">
+          {['all', 'user_upload', 'dataset_sample', 'sandbox_generated'].map((f, idx) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`px-3 py-2 text-[10px] font-mono uppercase tracking-[0.08em] transition ${
+                idx > 0 ? 'border-l border-[#2A2723]' : ''
+              } ${
+                filter === f
+                  ? 'bg-[#C96A3A] text-[#11100E] font-semibold'
+                  : 'text-[#9E978C] hover:text-[#F2EFE9]'
+              }`}
+            >
+              {f === 'all' ? 'All' : f.replace('_', ' ')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Archive Table */}
+      <div className="lab-panel overflow-x-auto">
         {shown.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">No matching investigations stored.</div>
+          <div className="p-12 text-center text-xs font-mono text-[#8E877D]">
+            {query ? `No cases matched "${query}".` : 'No matching investigations stored in the archive.'}
+          </div>
         ) : (
           <table className="w-full text-xs">
             <thead>
-              <tr className="text-slate-400 border-b border-slate-800 bg-slate-900/40">
-                <th className="text-left p-3">Case</th>
-                <th className="text-left p-3">Source Tag</th>
-                <th className="text-left p-3">Primary AI Score</th>
-                <th className="text-left p-3">CASIA Edit Check</th>
-                <th className="text-left p-3">Verdict</th>
-                <th className="text-left p-3">Timestamp</th>
-                <th className="text-right p-3">Actions</th>
+              <tr className="text-[9.5px] font-mono uppercase tracking-[0.14em] text-[#7E776D] border-b border-[#2A2723] bg-[#13110F]">
+                <th className="text-left py-2.5 px-4 font-medium">Case</th>
+                <th className="text-left py-2.5 px-3 font-medium">Source Tag</th>
+                <th className="text-left py-2.5 px-3 font-medium">Primary AI</th>
+                <th className="text-left py-2.5 px-3 font-medium">CASIA Edit</th>
+                <th className="text-left py-2.5 px-3 font-medium">Verdict</th>
+                <th className="text-left py-2.5 px-3 font-medium">Timestamp</th>
+                <th className="text-right py-2.5 px-4 font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-[#23201C]">
               {shown.map((h) => (
-                <tr key={h.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
-                  <td className="p-3 flex items-center gap-3">
-                    <img src={h.thumbnail_url} alt="" className="w-10 h-10 rounded object-cover border border-slate-700" />
-                    <div>
-                      <div className="font-semibold text-white">{h.filename}</div>
-                      <div className="font-mono text-[10px] text-slate-500">{h.id} • {h.sha256.slice(0, 12)}…</div>
+                <tr key={h.id} className="hover:bg-[#1B1815] transition-colors">
+                  <td className="py-3 px-4 flex items-center gap-3">
+                    <img
+                      src={h.thumbnail_url}
+                      alt=""
+                      className="w-10 h-10 object-cover border border-[#3C3731] bg-[#0D0C0A] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#F2EFE9] truncate">{h.filename}</div>
+                      <div className="font-mono text-[10px] text-[#70695F]">
+                        {h.id} · {h.sha256.slice(0, 12)}…
+                      </div>
                     </div>
                   </td>
-                  <td className="p-3 font-mono text-[10px] text-slate-300">{h.source_type}</td>
-                  <td className="p-3 font-mono text-violet-300">
+                  <td className="py-3 px-3 font-mono text-[10px] text-[#A39B90]">{h.source_type}</td>
+                  <td className="py-3 px-3 font-mono text-[#F2EFE9]">
                     {h.ai_score !== null && h.ai_score !== undefined ? `${(h.ai_score * 100).toFixed(1)}%` : '—'}
-                    {h.ai_detector === 'commfor_ai_detector' && <span className="ml-1 text-[9px] text-slate-500">CF384</span>}
-                    {h.ai_detector === 'ai_generated_detector' && <span className="ml-1 text-[9px] text-slate-500">CIFAKE</span>}
+                    {h.ai_detector === 'commfor_ai_detector' && (
+                      <span className="ml-1.5 text-[9px] text-[#7E776D]">CF384</span>
+                    )}
+                    {h.ai_detector === 'ai_generated_detector' && (
+                      <span className="ml-1.5 text-[9px] text-[#7E776D]">CIFAKE</span>
+                    )}
                   </td>
-                  <td className="p-3 font-mono text-cyan-300">{h.forgery_score !== null ? `${(h.forgery_score * 100).toFixed(1)}%` : '—'}</td>
-                  <td className="p-3"><VerdictBadge verdict={h.final_verdict} /></td>
-                  <td className="p-3 text-slate-400">{new Date(h.created_at).toLocaleString()}</td>
-                  <td className="p-3 text-right space-x-2">
-                    <button onClick={() => onOpen(h.id)} className="px-3 py-1 rounded bg-violet-500/20 border border-violet-500/35 text-violet-200 hover:bg-violet-500/35">
-                      Open
-                    </button>
-                    <button onClick={() => onDelete(h.id)} className="p-1.5 rounded bg-rose-500/10 border border-rose-500/25 text-rose-300 hover:bg-rose-500/25">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                  <td className="py-3 px-3 font-mono text-[#D7D1C8]">
+                    {h.forgery_score !== null ? `${(h.forgery_score * 100).toFixed(1)}%` : '—'}
+                  </td>
+                  <td className="py-3 px-3">
+                    <VerdictBadge verdict={h.final_verdict} />
+                  </td>
+                  <td className="py-3 px-3 font-mono text-[10.5px] text-[#8E877D]">
+                    {new Date(h.created_at).toLocaleString()}
+                  </td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        onClick={() => onOpen(h.id)}
+                        className="px-3 py-1 bg-[#1E1B18] border border-[#3C3731] hover:border-[#C96A3A] text-[11px] text-[#F2EFE9] transition"
+                      >
+                        Open
+                      </button>
+                      <button
+                        onClick={() => onDelete(h.id)}
+                        className="p-1.5 bg-[#1F1514] border border-[#B84F4F]/35 text-[#E09393] hover:border-[#B84F4F] transition"
+                        aria-label="Delete case"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+      </div>
+
+      <div className="text-[10.5px] font-mono text-[#70695F]">
+        Showing {shown.length} of {history.length} persisted records
       </div>
     </div>
   );
@@ -103,7 +166,9 @@ export function ReportsPage({
   const [downloadLink, setDownloadLink] = useState<{ format: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (!investigation) return <EmptyInvestigationState moduleName="PDF Investigation Reports" onNavigate={onNavigate} />;
+  if (!investigation) {
+    return <EmptyInvestigationState moduleName="PDF Investigation Reports" onNavigate={onNavigate} />;
+  }
 
   const handleExport = async (fmt: 'pdf' | 'json') => {
     setError(null);
@@ -120,42 +185,42 @@ export function ReportsPage({
   };
 
   const sections = [
-    '1. Investigation ID',
-    '2. Original Image Fingerprint (SHA-256 + dHash)',
-    '3. Image Metadata & Provenance',
-    '4. AI-Generated Detection Results',
-    '5. Image Manipulation Results',
-    '6. Forensic X-Ray Overlays',
-    '7. PixelDNA 6-Test Results',
-    '8. Cross-Examination Stability Log',
-    '9. Evidence DNA Graph Summary',
-    '10. Counterfactual Investigation Findings',
-    '11. Supporting & Contradictory Evidence',
-    '12. Uncertainty Shield Assessment',
-    '13. Methodological Limitations',
-    '14. Final Assessment & Reasoning',
+    ['01', 'Investigation Identifier'],
+    ['02', 'Original Image Fingerprint (SHA-256 + dHash)'],
+    ['03', 'Image Metadata & Provenance'],
+    ['04', 'AI-Generated Detection Results'],
+    ['05', 'Image Manipulation Results'],
+    ['06', 'Forensic X-Ray Overlays'],
+    ['07', 'PixelDNA 6-Test Results'],
+    ['08', 'Cross-Examination Stability Log'],
+    ['09', 'Evidence DNA Graph Summary'],
+    ['10', 'Counterfactual Investigation Findings'],
+    ['11', 'Supporting & Contradictory Evidence'],
+    ['12', 'Uncertainty Shield Assessment'],
+    ['13', 'Methodological Limitations'],
+    ['14', 'Final Assessment & Reasoning'],
   ];
 
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="EXPORTABLE FORENSIC DOSSIER"
-        title="Unified Forensic Investigation Report"
-        subtitle="Generate and download a real 14-section PDF or structured JSON report built directly from stored SQLite investigation records."
+        eyebrow="Reporting Desk · 14-Section Dossier"
+        title="PDF Reports"
+        subtitle="Compile and download a formal 14-section PDF dossier or structured JSON archive generated directly from stored SQLite investigation records."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={() => handleExport('pdf')}
               disabled={busy !== null}
-              className="px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-cyan-500 text-xs font-semibold text-white inline-flex items-center gap-1.5"
+              className="px-4 py-2.5 bg-[#C96A3A] hover:bg-[#D87A4A] text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-[#11100E] inline-flex items-center gap-1.5 disabled:opacity-50 transition"
             >
               {busy === 'pdf' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-              Export PDF Report
+              Export PDF
             </button>
             <button
               onClick={() => handleExport('json')}
               disabled={busy !== null}
-              className="px-4 py-2 rounded-lg glass-panel text-xs text-slate-200 inline-flex items-center gap-1.5 hover:border-cyan-400/50"
+              className="px-4 py-2.5 bg-[#171512] border border-[#3C3731] hover:border-[#C96A3A] text-[11px] font-mono uppercase tracking-[0.12em] text-[#F2EFE9] inline-flex items-center gap-1.5 disabled:opacity-50 transition"
             >
               {busy === 'json' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileJson className="w-3.5 h-3.5" />}
               Export JSON
@@ -164,32 +229,46 @@ export function ReportsPage({
         }
       />
 
-      {error && <div className="rounded-xl bg-rose-500/15 border border-rose-500/35 px-4 py-3 text-sm text-rose-200">{error}</div>}
+      {error && <InlineAlert tone="error">{error}</InlineAlert>}
       {downloadLink && (
-        <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/35 px-4 py-3 text-xs text-emerald-200 flex items-center justify-between">
-          <span>Generated {downloadLink.format} report for <strong>{investigation.id}</strong>.</span>
-          <a href={downloadLink.url} download className="inline-flex items-center gap-1 underline font-semibold">
+        <div className="bg-[#141815] border border-[#6F9E7E]/45 px-4 py-3 text-xs text-[#9CC7A8] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Generated <strong>{downloadLink.format}</strong> dossier for <code className="font-mono">{investigation.id}</code>.
+          </span>
+          <a href={downloadLink.url} download className="inline-flex items-center gap-1.5 underline font-medium text-[#F2EFE9]">
             <Download className="w-3.5 h-3.5" /> Download again
           </a>
         </div>
       )}
 
-      <div className="glass-panel rounded-2xl p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
-          <div>
-            <div className="font-mono text-xs text-cyan-400">{investigation.id}</div>
-            <div className="text-lg font-bold text-white">{investigation.filename}</div>
+      {/* Editorial Document Desk Sheet */}
+      <article className="lab-panel p-6 sm:p-8 space-y-6">
+        <header className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-[#2A2723]">
+          <div className="space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C96A3A]">
+              Dossier Preview · {investigation.id}
+            </div>
+            <h2 className="font-editorial text-3xl text-[#F2EFE9] leading-tight">
+              {investigation.filename}
+            </h2>
           </div>
           <VerdictBadge verdict={investigation.final_verdict} large />
+        </header>
+
+        <div className="space-y-2">
+          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">
+            Table of Contents
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 divide-y divide-[#23201C] border-y border-[#2A2723]">
+            {sections.map(([num, label]) => (
+              <div key={num} className="py-2.5 flex items-baseline gap-3 text-xs">
+                <span className="font-mono text-[10.5px] text-[#C96A3A]">{num}</span>
+                <span className="text-[#D7D1C8]">{label}</span>
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          {sections.map((s) => (
-            <div key={s} className="rounded-lg bg-slate-900/70 border border-slate-800 px-3 py-2 text-slate-200">
-              {s}
-            </div>
-          ))}
-        </div>
-      </div>
+      </article>
     </div>
   );
 }

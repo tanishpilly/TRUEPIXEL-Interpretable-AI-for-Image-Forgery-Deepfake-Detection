@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Download, FlaskConical, Loader2, Play } from 'lucide-react';
-import { SectionHeader, VerdictBadge } from '../components/ShellComponents';
+import { InlineAlert, SectionHeader, VerdictBadge } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { DemoSample, Investigation, PageId } from '../types/forensics';
 
@@ -49,30 +49,37 @@ export function SandboxPage({
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="LIVE EDUCATIONAL DEMONSTRATION"
+        eyebrow="Experimental Bench · Controlled Synthesis"
         title="Manipulation Sandbox"
-        subtitle="Create controlled manipulations (copy-move duplication, splice/paste, Telea object removal, JPEG recompression) and immediately run the full TRUEPIXEL pipeline. All outputs are strictly tagged as sandbox_generated."
+        subtitle="Synthesize reproducible image edits (copy-move clone, patch splice, Telea object removal, JPEG recompression) and immediately pass the output through TRUEPIXEL."
       />
 
-      <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 text-xs text-amber-200 flex items-center gap-2">
-        <FlaskConical className="w-4 h-4 shrink-0" />
-        Sandbox-generated images are strictly separated from independently sourced CASIA 2.0 evaluation data.
-      </div>
+      <InlineAlert tone="warn">
+        <strong>Provenance Isolation:</strong> All sandbox outputs are tagged <code className="font-mono">sandbox_generated</code> and stored separately from independently sourced evaluation samples.
+      </InlineAlert>
 
-      <div className="glass-panel rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-        <div>
-          <label className="block text-[11px] font-mono text-slate-400 uppercase mb-1.5">Source Image</label>
+      {/* Slim Horizontal Bench Control Bar */}
+      <div className="lab-panel p-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+        <div className="md:col-span-4 space-y-1.5">
+          <label className="block text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#9E978C]">
+            Source Specimen
+          </label>
           {activeInvestigation && (
-            <label className="flex items-center gap-2 text-xs text-slate-300 mb-2">
-              <input type="checkbox" checked={useActive} onChange={(e) => setUseActive(e.target.checked)} className="accent-cyan-400" />
-              Use active: {activeInvestigation.filename}
+            <label className="flex items-center gap-2 text-xs text-[#C8C0B5] pb-1">
+              <input
+                type="checkbox"
+                checked={useActive}
+                onChange={(e) => setUseActive(e.target.checked)}
+                className="accent-[#C96A3A]"
+              />
+              <span className="truncate">Active: {activeInvestigation.filename}</span>
             </label>
           )}
           {(!useActive || !activeInvestigation) && (
             <select
               value={selectedSample}
               onChange={(e) => setSelectedSample(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200"
+              className="w-full bg-[#13110F] border border-[#3C3731] px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#C96A3A]"
             >
               {samples.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -83,12 +90,14 @@ export function SandboxPage({
           )}
         </div>
 
-        <div>
-          <label className="block text-[11px] font-mono text-slate-400 uppercase mb-1.5">Manipulation Operation</label>
+        <div className="md:col-span-5 space-y-1.5">
+          <label className="block text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#9E978C]">
+            Manipulation Operation
+          </label>
           <select
             value={operation}
             onChange={(e) => setOperation(e.target.value as any)}
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200"
+            className="w-full bg-[#13110F] border border-[#3C3731] px-3 py-2 text-xs text-[#F2EFE9] focus:outline-none focus:border-[#C96A3A]"
           >
             <option value="copy_move">Copy-Move Region Duplication</option>
             <option value="paste_object">Splice / Paste Color-Shifted Patch</option>
@@ -96,75 +105,111 @@ export function SandboxPage({
             <option value="compress">Heavy JPEG Recompression</option>
           </select>
           {operation === 'compress' && (
-            <div className="mt-2 flex items-center gap-2 text-xs text-slate-300">
+            <div className="pt-1.5 flex items-center gap-3 text-[11px] font-mono text-[#D7D1C8]">
               <span>Q={quality}</span>
-              <input type="range" min={10} max={90} value={quality} onChange={(e) => setQuality(+e.target.value)} className="flex-1 accent-cyan-400" />
+              <input
+                type="range"
+                min={10}
+                max={90}
+                value={quality}
+                onChange={(e) => setQuality(+e.target.value)}
+                className="flex-1 lab-range"
+              />
             </div>
           )}
         </div>
 
-        <button
-          onClick={handleRun}
-          disabled={running || (!useActive && samples.length === 0)}
-          className="px-4 py-2.5 rounded-lg bg-gradient-to-r from-violet-600 to-cyan-500 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
-        >
-          {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-          {running ? 'Applying & Analyzing…' : 'Apply & Scan with TRUEPIXEL'}
-        </button>
+        <div className="md:col-span-3">
+          <button
+            onClick={handleRun}
+            disabled={running || (!useActive && samples.length === 0)}
+            className="w-full py-2.5 px-4 bg-[#C96A3A] hover:bg-[#D87A4A] text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-[#11100E] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition"
+          >
+            {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+            {running ? 'Synthesizing…' : 'Apply & Scan'}
+          </button>
+        </div>
       </div>
 
-      {error && <div className="rounded-xl bg-rose-500/15 border border-rose-500/35 px-4 py-3 text-sm text-rose-200">{error}</div>}
+      {error && <InlineAlert tone="error">{error}</InlineAlert>}
 
       {result && (
-        <div className="glass-panel-glow rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 mr-2">
+        <div className="border border-[#2A2723] bg-[#171512]">
+          <div className="px-5 py-4 border-b border-[#2A2723] bg-[#13110F] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-[9.5px] font-mono px-2 py-0.5 border border-[#C48F3F]/45 bg-[#C48F3F]/12 text-[#E0BC7A] tracking-[0.1em]">
                 SANDBOX_GENERATED
               </span>
-              <span className="text-sm font-semibold text-white">{result.manipulation_details?.description}</span>
+              <span className="text-sm font-medium text-[#F2EFE9]">{result.manipulation_details?.description}</span>
             </div>
             {result.investigation && <VerdictBadge verdict={result.investigation.final_verdict} large />}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-black/70 rounded-xl border border-slate-800 p-3 text-center">
-              <div className="text-[11px] font-mono text-cyan-300 mb-2">MANIPULATED OUTPUT</div>
-              <img src={result.manipulated_url} alt="Manipulated" className="max-h-72 mx-auto rounded-lg" />
+          <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#2A2723]">
+            <div className="md:col-span-6 bg-[#0A0908] p-5 text-center space-y-3">
+              <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">
+                Synthesized Output
+              </div>
+              <img src={result.manipulated_url} alt="Manipulated" className="max-h-80 mx-auto border border-[#2A2723]" />
               <a
                 href={result.manipulated_url}
                 download={result.manipulated_filename}
-                className="inline-flex items-center gap-1 text-xs text-cyan-400 hover:underline mt-2"
+                className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#C96A3A] hover:underline"
               >
-                <Download className="w-3.5 h-3.5" /> Export Manipulated Image
+                <Download className="w-3.5 h-3.5" /> Export Image File
               </a>
             </div>
 
             {result.investigation && (
-              <div className="space-y-3 text-xs">
-                <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-4 space-y-2">
-                  <div className="font-semibold text-white">Detection Outcome</div>
-                  <p className="text-slate-300">{result.investigation.verdict_summary}</p>
-                  <div className="grid grid-cols-2 gap-2 pt-1 font-mono">
-                    {result.investigation.forensics.filter((f: any) => f.signal_score !== null).map((f: any) => (
-                      <div key={f.test_name} className="bg-slate-950/80 rounded px-2.5 py-1.5 border border-slate-800 flex justify-between">
-                        <span className="text-slate-400">{f.test_name}</span>
-                        <span className="text-cyan-300">{(f.signal_score * 100).toFixed(0)}</span>
-                      </div>
-                    ))}
+              <div className="md:col-span-6 p-5 flex flex-col justify-between gap-5">
+                <div className="space-y-4">
+                  <div>
+                    <div className="text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">
+                      Detection Outcome
+                    </div>
+                    <p className="text-[13px] text-[#D7D1C8] mt-1.5 leading-relaxed">
+                      {result.investigation.verdict_summary}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-px bg-[#2A2723] border border-[#2A2723] font-mono text-xs">
+                    {result.investigation.forensics
+                      .filter((f: any) => f.signal_score !== null)
+                      .map((f: any) => (
+                        <div key={f.test_name} className="bg-[#13110F] px-3 py-2.5 flex justify-between items-center">
+                          <span className="text-[#8E877D] text-[10.5px]">{f.test_name}</span>
+                          <span className="text-[#F2EFE9] font-semibold">
+                            {(f.signal_score * 100).toFixed(0)}
+                          </span>
+                        </div>
+                      ))}
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={() => onNavigate('xray')} className="px-3 py-1.5 rounded-lg bg-violet-500/20 border border-violet-500/35 text-violet-200">
+
+                <div className="flex flex-wrap gap-2 pt-3 border-t border-[#2A2723]">
+                  <button
+                    onClick={() => onNavigate('xray')}
+                    className="px-3.5 py-2 bg-[#1E1B18] border border-[#3C3731] hover:border-[#C96A3A] text-xs text-[#F2EFE9] transition"
+                  >
                     Open in Forensic X-Ray
                   </button>
-                  <button onClick={() => onNavigate('pixeldna')} className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-500/35 text-cyan-200">
+                  <button
+                    onClick={() => onNavigate('pixeldna')}
+                    className="px-3.5 py-2 bg-[#13110F] border border-[#2A2723] hover:border-[#3C3731] text-xs text-[#C8C0B5] hover:text-[#F2EFE9] transition"
+                  >
                     Inspect PixelDNA Overlays
                   </button>
                 </div>
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {!result && !running && (
+        <div className="lab-panel p-10 text-center space-y-2 text-xs text-[#8E877D]">
+          <FlaskConical className="w-6 h-6 text-[#70695F] mx-auto" />
+          <p>Select a source specimen and operation above, then click Apply &amp; Scan to generate a live test case.</p>
         </div>
       )}
     </div>

@@ -4,10 +4,10 @@ import { EmptyInvestigationState, SectionHeader } from '../components/ShellCompo
 import type { GraphNode, Investigation, PageId } from '../types/forensics';
 
 const POLARITY_STYLES: Record<string, { stroke: string; badge: string; border: string }> = {
-  supporting: { stroke: '#10B981', badge: 'bg-emerald-500/20 text-emerald-300', border: '#10B981' },
-  contradictory: { stroke: '#F43F5E', badge: 'bg-rose-500/20 text-rose-300', border: '#F43F5E' },
-  warning: { stroke: '#F59E0B', badge: 'bg-amber-500/20 text-amber-300', border: '#F59E0B' },
-  neutral: { stroke: '#64748B', badge: 'bg-slate-600/30 text-slate-300', border: '#475569' },
+  supporting: { stroke: '#73A584', badge: 'bg-[#5E8F6E]/15 text-[#9CC7A8] border-[#6F9E7E]/40', border: '#6F9E7E' },
+  contradictory: { stroke: '#C96060', badge: 'bg-[#B84A4A]/15 text-[#E09393] border-[#B84F4F]/40', border: '#B84F4F' },
+  warning: { stroke: '#C99646', badge: 'bg-[#C48F3F]/15 text-[#E0BC7A] border-[#C48F3F]/40', border: '#C48F3F' },
+  neutral: { stroke: '#8E877D', badge: 'bg-[#2A2723]/60 text-[#A39B90] border-[#3C3731]', border: '#4C463E' },
 };
 
 export function EvidenceGraphPage({
@@ -19,7 +19,9 @@ export function EvidenceGraphPage({
 }) {
   const [selected, setSelected] = useState<GraphNode | null>(null);
 
-  if (!investigation) return <EmptyInvestigationState moduleName="Evidence DNA Graph" onNavigate={onNavigate} />;
+  if (!investigation) {
+    return <EmptyInvestigationState moduleName="Evidence DNA Graph" onNavigate={onNavigate} />;
+  }
 
   const nodes = investigation.graph?.nodes || [];
   const edges = investigation.graph?.edges || [];
@@ -28,39 +30,50 @@ export function EvidenceGraphPage({
 
   const NODE_W = 190;
   const NODE_H = 62;
-  const maxY = Math.max(760, ...nodes.map((n) => n.y + 110));
+  const maxY = Math.max(720, ...nodes.map((n) => n.y + 110));
 
   return (
     <div className="space-y-5">
       <SectionHeader
-        eyebrow="FLAGSHIP INNOVATION 2 • TRACEABLE REASONING"
+        eyebrow="Traceable Reasoning · Directed Evidence Graph"
         title="Evidence DNA Graph"
-        subtitle="Dynamically generated from actual stored backend results (zero hardcoded relationships). Click any node to inspect its evidence source, polarity, model version, and reliability limitations."
+        subtitle="Dynamically generated from stored backend outputs with zero hardcoded relationships. Select any node to examine its source, polarity, model version, and known limitations."
       />
 
-      <div className="flex flex-wrap gap-3 text-[11px] font-mono">
-        <span className="inline-flex items-center gap-1.5 text-emerald-300"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Supporting</span>
-        <span className="inline-flex items-center gap-1.5 text-rose-300"><span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> Contradictory</span>
-        <span className="inline-flex items-center gap-1.5 text-amber-300"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Warning / Caution</span>
-        <span className="inline-flex items-center gap-1.5 text-slate-400"><span className="w-2.5 h-2.5 rounded-full bg-slate-500" /> Neutral / Context</span>
-        <span className="text-slate-500 ml-auto">{nodes.length} nodes • {edges.length} edges</span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[10.5px] font-mono uppercase tracking-[0.12em]">
+        <span className="inline-flex items-center gap-1.5 text-[#9CC7A8]">
+          <span className="w-2 h-2 bg-[#73A584]" /> Supporting
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-[#E09393]">
+          <span className="w-2 h-2 bg-[#C96060]" /> Contradictory
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-[#E0BC7A]">
+          <span className="w-2 h-2 bg-[#C99646]" /> Warning
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
+          <span className="w-2 h-2 bg-[#8E877D]" /> Neutral
+        </span>
+        <span className="text-[#70695F] ml-auto">
+          {nodes.length} nodes · {edges.length} edges
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-5">
-        <div className="xl:col-span-3 glass-panel rounded-2xl p-3 overflow-auto cyber-grid">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-px bg-[#2A2723] border border-[#2A2723]">
+        {/* Architectural Drafting Plane */}
+        <div className="xl:col-span-9 drafting-grid p-4 overflow-auto">
           <svg width={1140} height={maxY} viewBox={`0 0 1140 ${maxY}`} className="min-w-[920px]">
             <defs>
-              <marker id="arr-supporting" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                <path d="M0,0 L8,4 L0,8 Z" fill="#10B981" />
+              <marker id="arr-supporting" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <path d="M0,0 L7,3.5 L0,7 Z" fill="#73A584" />
               </marker>
-              <marker id="arr-contradictory" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                <path d="M0,0 L8,4 L0,8 Z" fill="#F43F5E" />
+              <marker id="arr-contradictory" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <path d="M0,0 L7,3.5 L0,7 Z" fill="#C96060" />
               </marker>
-              <marker id="arr-warning" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                <path d="M0,0 L8,4 L0,8 Z" fill="#F59E0B" />
+              <marker id="arr-warning" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <path d="M0,0 L7,3.5 L0,7 Z" fill="#C99646" />
               </marker>
-              <marker id="arr-neutral" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                <path d="M0,0 L8,4 L0,8 Z" fill="#64748B" />
+              <marker id="arr-neutral" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <path d="M0,0 L7,3.5 L0,7 Z" fill="#70695F" />
               </marker>
             </defs>
 
@@ -74,18 +87,19 @@ export function EvidenceGraphPage({
               const y2 = t.y + NODE_H / 2;
               const mx = (x1 + x2) / 2;
               const st = POLARITY_STYLES[e.polarity] || POLARITY_STYLES.neutral;
-              const mKey = ['supporting', 'contradictory', 'warning', 'neutral'].includes(e.polarity) ? e.polarity : 'neutral';
+              const mKey = ['supporting', 'contradictory', 'warning', 'neutral'].includes(e.polarity)
+                ? e.polarity
+                : 'neutral';
               return (
-                <g key={e.id}>
-                  <path
-                    d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
-                    fill="none"
-                    stroke={st.stroke}
-                    strokeOpacity={0.65}
-                    strokeWidth={1.8}
-                    markerEnd={`url(#arr-${mKey})`}
-                  />
-                </g>
+                <path
+                  key={e.id}
+                  d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
+                  fill="none"
+                  stroke={st.stroke}
+                  strokeOpacity={0.62}
+                  strokeWidth={1.3}
+                  markerEnd={`url(#arr-${mKey})`}
+                />
               );
             })}
 
@@ -102,19 +116,23 @@ export function EvidenceGraphPage({
                   <rect
                     width={NODE_W}
                     height={NODE_H}
-                    rx={12}
-                    fill={isSel ? '#1E1B3A' : '#0E111B'}
-                    stroke={isSel ? '#06B6D4' : st.border}
-                    strokeWidth={isSel ? 2.5 : 1.5}
+                    rx={2}
+                    fill={isSel ? '#211C18' : '#171512'}
+                    stroke={isSel ? '#C96A3A' : st.border}
+                    strokeWidth={isSel ? 2 : 1}
                   />
-                  <text x={12} y={20} fill="#94A3B8" fontSize={9} fontFamily="JetBrains Mono, monospace">
+                  {/* Left polarity accent bar */}
+                  <rect x={0} y={0} width={3} height={NODE_H} fill={isSel ? '#C96A3A' : st.stroke} />
+                  <text x={12} y={19} fill="#8E877D" fontSize={8.5} fontFamily="JetBrains Mono, monospace">
                     {n.type.toUpperCase()}
                   </text>
-                  <text x={12} y={37} fill="#F8FAFC" fontSize={11.5} fontWeight={600}>
-                    {n.label.length > 23 ? `${n.label.slice(0, 22)}…` : n.label}
+                  <text x={12} y={36} fill="#F2EFE9" fontSize={11.5} fontWeight={600} fontFamily="Inter, sans-serif">
+                    {n.label.length > 22 ? `${n.label.slice(0, 21)}…` : n.label}
                   </text>
-                  <text x={12} y={52} fill={st.stroke} fontSize={9.5} fontFamily="JetBrains Mono, monospace">
-                    {n.data.detection_result.length > 27 ? `${n.data.detection_result.slice(0, 26)}…` : n.data.detection_result}
+                  <text x={12} y={51} fill={st.stroke} fontSize={9} fontFamily="JetBrains Mono, monospace">
+                    {n.data.detection_result.length > 26
+                      ? `${n.data.detection_result.slice(0, 25)}…`
+                      : n.data.detection_result}
                   </text>
                 </g>
               );
@@ -122,53 +140,70 @@ export function EvidenceGraphPage({
           </svg>
         </div>
 
-        {/* Node Inspector */}
-        <div className="glass-panel-glow rounded-2xl p-5 space-y-4 h-fit">
-          <div className="flex items-center gap-2 text-cyan-300 text-xs font-mono uppercase">
-            <GitBranch className="w-4 h-4" /> Evidence Inspector
+        {/* Hairline Evidence Inspector */}
+        <aside className="xl:col-span-3 bg-[#171512] p-5 space-y-5">
+          <div className="flex items-center gap-2 text-[#C96A3A] text-[10px] font-mono uppercase tracking-[0.2em] border-b border-[#2A2723] pb-3">
+            <GitBranch className="w-3.5 h-3.5" /> Evidence Inspector
           </div>
           {activeNode ? (
-            <div className="space-y-3 text-xs">
-              <div>
-                <div className="text-slate-400 text-[10px] uppercase font-mono">Node</div>
-                <div className="text-base font-bold text-white">{activeNode.label}</div>
-              </div>
-              <div>
-                <span className={`px-2 py-0.5 rounded-full font-mono text-[10px] uppercase ${(POLARITY_STYLES[activeNode.data.polarity] || POLARITY_STYLES.neutral).badge}`}>
+            <div className="space-y-4 text-xs">
+              <div className="space-y-2">
+                <div className="text-[9.5px] font-mono uppercase tracking-[0.14em] text-[#70695F]">Selected Node</div>
+                <div className="text-base font-semibold text-[#F2EFE9] leading-snug">{activeNode.label}</div>
+                <span
+                  className={`inline-block px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] border ${
+                    (POLARITY_STYLES[activeNode.data.polarity] || POLARITY_STYLES.neutral).badge
+                  }`}
+                >
                   {activeNode.data.polarity}
                 </span>
               </div>
-              <div className="space-y-2 border-t border-slate-800 pt-3">
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase">1. Evidence Source</span>
-                  <span className="text-slate-200">{activeNode.data.evidence_source}</span>
+
+              <dl className="divide-y divide-[#23201C] border-t border-[#2A2723]">
+                <div className="py-3 space-y-0.5">
+                  <dt className="text-[#70695F] text-[9.5px] font-mono uppercase tracking-[0.12em]">
+                    01 · Evidence Source
+                  </dt>
+                  <dd className="text-[#F2EFE9]">{activeNode.data.evidence_source}</dd>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase">2. Detection Result</span>
-                  <span className="text-cyan-200 font-mono">{activeNode.data.detection_result}</span>
+                <div className="py-3 space-y-0.5">
+                  <dt className="text-[#70695F] text-[9.5px] font-mono uppercase tracking-[0.12em]">
+                    02 · Detection Result
+                  </dt>
+                  <dd className="text-[#E8A582] font-mono break-words">{activeNode.data.detection_result}</dd>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase">3. Related Image Region</span>
-                  <span className="text-slate-200 font-mono">
+                <div className="py-3 space-y-0.5">
+                  <dt className="text-[#70695F] text-[9.5px] font-mono uppercase tracking-[0.12em]">
+                    03 · Related Region
+                  </dt>
+                  <dd className="text-[#D7D1C8] font-mono text-[11px]">
                     {activeNode.data.related_region
                       ? `x=${activeNode.data.related_region.x}, y=${activeNode.data.related_region.y}, w=${activeNode.data.related_region.w}, h=${activeNode.data.related_region.h}`
                       : 'Whole image / N/A'}
-                  </span>
+                  </dd>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase">4. Reliability Limitations</span>
-                  <span className="text-amber-200/90 leading-relaxed">{activeNode.data.limitations}</span>
+                <div className="py-3 space-y-0.5">
+                  <dt className="text-[#70695F] text-[9.5px] font-mono uppercase tracking-[0.12em]">
+                    04 · Reliability Limitations
+                  </dt>
+                  <dd className="text-[#E0BC7A]/90 leading-relaxed">{activeNode.data.limitations}</dd>
                 </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase">5. Model / Module Version</span>
-                  <span className="text-slate-300 font-mono">{activeNode.data.model_version}</span>
+                <div className="py-3 space-y-0.5">
+                  <dt className="text-[#70695F] text-[9.5px] font-mono uppercase tracking-[0.12em]">
+                    05 · Module Version
+                  </dt>
+                  <dd className="text-[#A39B90] font-mono text-[10.5px] break-all">
+                    {activeNode.data.model_version}
+                  </dd>
                 </div>
-              </div>
+              </dl>
             </div>
           ) : (
-            <div className="text-xs text-slate-400 flex items-center gap-2"><Info className="w-4 h-4" /> Select any graph node to inspect its details.</div>
+            <div className="text-xs text-[#8E877D] flex items-center gap-2">
+              <Info className="w-4 h-4 shrink-0" /> Click any node on the drafting plane to inspect its record.
+            </div>
           )}
-        </div>
+        </aside>
       </div>
     </div>
   );

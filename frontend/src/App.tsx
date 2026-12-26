@@ -19,6 +19,7 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import { api, IS_BACKEND_UNCONFIGURED_PROD } from './services/api';
 import type { DemoSample, HistorySummary, Investigation, PageId } from './types/forensics';
+import { TruePixelMark } from './components/ShellComponents';
 import { CommandCenterPage } from './pages/CommandCenterPage';
 import { ImageScannerPage } from './pages/ImageScannerPage';
 import { PixelDnaPage } from './pages/PixelDnaPage';
@@ -32,22 +33,26 @@ import { TrustPassportPage } from './pages/TrustPassportPage';
 import { HistoryPage, ReportsPage } from './pages/HistoryAndReportsPages';
 
 const NAV_ITEMS: { id: PageId; label: string; icon: React.ComponentType<any>; group: string }[] = [
-  { id: 'command', label: 'Command Center', icon: LayoutDashboard, group: 'CORE' },
-  { id: 'scanner', label: 'Image Scanner', icon: ScanSearch, group: 'CORE' },
-  { id: 'pixeldna', label: 'PixelDNA Analysis', icon: Dna, group: 'FORENSICS' },
-  { id: 'xray', label: 'Forensic X-Ray', icon: Eye, group: 'FORENSICS' },
-  { id: 'graph', label: 'Evidence DNA Graph', icon: GitBranch, group: 'FLAGSHIP' },
-  { id: 'crossexam', label: 'Cross-Examination', icon: Activity, group: 'FLAGSHIP' },
-  { id: 'counterfactual', label: 'Counterfactual', icon: Target, group: 'FLAGSHIP' },
-  { id: 'sandbox', label: 'Manipulation Sandbox', icon: FlaskConical, group: 'DEMO' },
-  { id: 'fusion', label: 'Evidence Fusion', icon: Layers, group: 'TRUST' },
-  { id: 'uncertainty', label: 'Uncertainty Shield', icon: ShieldAlert, group: 'TRUST' },
-  { id: 'passport', label: 'Trust Passport', icon: Fingerprint, group: 'TRUST' },
-  { id: 'history', label: 'History', icon: History, group: 'RECORDS' },
-  { id: 'reports', label: 'PDF Reports', icon: FileText, group: 'RECORDS' },
+  // INVESTIGATION
+  { id: 'command', label: 'Command Center', icon: LayoutDashboard, group: 'INVESTIGATION' },
+  { id: 'scanner', label: 'Image Scanner', icon: ScanSearch, group: 'INVESTIGATION' },
+  { id: 'history', label: 'Investigation History', icon: History, group: 'INVESTIGATION' },
+  // FORENSIC ANALYSIS
+  { id: 'pixeldna', label: 'PixelDNA', icon: Dna, group: 'FORENSIC ANALYSIS' },
+  { id: 'xray', label: 'Forensic X-Ray', icon: Eye, group: 'FORENSIC ANALYSIS' },
+  { id: 'graph', label: 'Evidence DNA Graph', icon: GitBranch, group: 'FORENSIC ANALYSIS' },
+  { id: 'crossexam', label: 'Cross-Examination Lab', icon: Activity, group: 'FORENSIC ANALYSIS' },
+  { id: 'counterfactual', label: 'Counterfactual Investigation', icon: Target, group: 'FORENSIC ANALYSIS' },
+  { id: 'sandbox', label: 'Manipulation Sandbox', icon: FlaskConical, group: 'FORENSIC ANALYSIS' },
+  // INTELLIGENCE
+  { id: 'fusion', label: 'Evidence Fusion', icon: Layers, group: 'INTELLIGENCE' },
+  { id: 'uncertainty', label: 'Uncertainty Shield', icon: ShieldAlert, group: 'INTELLIGENCE' },
+  { id: 'passport', label: 'Trust Passport', icon: Fingerprint, group: 'INTELLIGENCE' },
+  // REPORTING
+  { id: 'reports', label: 'PDF Reports', icon: FileText, group: 'REPORTING' },
 ];
 
-const NAV_GROUPS = ['CORE', 'FORENSICS', 'FLAGSHIP', 'DEMO', 'TRUST', 'RECORDS'];
+const NAV_GROUPS = ['INVESTIGATION', 'FORENSIC ANALYSIS', 'INTELLIGENCE', 'REPORTING'];
 
 export default function App() {
   const [page, setPage] = useState<PageId>('scanner');
@@ -121,111 +126,149 @@ export default function App() {
 
   const renderSidebarContent = () => (
     <>
-      <div className="p-4 border-b border-slate-800/70">
+      {/* Brand masthead */}
+      <div className="px-4 pt-5 pb-4 border-b border-[#2A2723]">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500/90 to-violet-600/90 border border-cyan-300/30 flex items-center justify-center shadow-lg shadow-cyan-950/60">
-              <Dna className="w-5 h-5 text-white" />
-            </div>
+          <button
+            onClick={() => {
+              setPage('command');
+              setMobileNavOpen(false);
+            }}
+            className="flex items-center gap-2.5 text-left group"
+          >
+            <TruePixelMark size={30} />
             <div>
-              <div className="font-extrabold tracking-[0.06em] text-white text-[15px] leading-none">TRUEPIXEL</div>
-              <div className="text-[9.5px] font-mono text-cyan-400/90 mt-1 tracking-[0.14em]">FORENSIC LAB v1.0</div>
+              <div className="font-semibold tracking-[0.14em] text-[#F2EFE9] text-[13.5px] leading-none">
+                TRUEPIXEL
+              </div>
+              <div className="text-[9px] font-mono text-[#9E978C] mt-1 tracking-[0.18em] uppercase">
+                Forensic Lab
+              </div>
             </div>
-          </div>
+          </button>
           <button
             onClick={() => setMobileNavOpen(false)}
-            className="lg:hidden p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+            className="lg:hidden p-1.5 text-[#9E978C] hover:text-[#F2EFE9] transition"
             aria-label="Close navigation"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Live detector readiness pill */}
-        <div className="mt-3.5 rounded-lg bg-slate-950/80 border border-slate-800/80 px-2.5 py-2 flex items-center justify-between text-[10px] font-mono">
-          <span className="inline-flex items-center gap-1.5 text-slate-400">
-            <span className={`w-1.5 h-1.5 rounded-full ${commforReady ? 'bg-emerald-400 animate-pulse-soft' : 'bg-amber-400'}`} />
-            CF384 {commforReady ? 'LIVE' : 'WAIT'}
+        {/* Quiet live detector status line */}
+        <div className="mt-4 pt-3 border-t border-[#221F1B] flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.1em]">
+          <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                commforReady ? 'bg-[#73A584] animate-pulse-subtle' : 'bg-[#C48F3F]'
+              }`}
+            />
+            CF384 {commforReady ? 'ON' : 'WAIT'}
           </span>
-          <span className="text-slate-700">|</span>
-          <span className="inline-flex items-center gap-1.5 text-slate-400">
-            <span className={`w-1.5 h-1.5 rounded-full ${casiaReady ? 'bg-cyan-400 animate-pulse-soft' : 'bg-amber-400'}`} />
-            CASIA {casiaReady ? 'LIVE' : 'WAIT'}
+          <span className="text-[#3C3731]">/</span>
+          <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                casiaReady ? 'bg-[#73A584] animate-pulse-subtle' : 'bg-[#C48F3F]'
+              }`}
+            />
+            CASIA {casiaReady ? 'ON' : 'WAIT'}
           </span>
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto py-4 space-y-5">
         {NAV_GROUPS.map((group) => (
-          <div key={group} className="space-y-0.5">
-            <div className="px-2.5 pb-1 text-[9.5px] font-mono tracking-[0.2em] text-slate-500">{group}</div>
-            {NAV_ITEMS.filter((it) => it.group === group).map((item) => {
-              const Icon = item.icon;
-              const active = page === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setPage(item.id);
-                    setMobileNavOpen(false);
-                  }}
-                  className={`relative w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                    active
-                      ? 'bg-gradient-to-r from-cyan-500/15 via-violet-500/12 to-transparent text-white border border-cyan-500/30'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/45 border border-transparent'
-                  }`}
-                >
-                  {active && (
-                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-gradient-to-b from-cyan-400 to-violet-500" />
-                  )}
-                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-cyan-300' : 'text-slate-500'}`} />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
+          <div key={group}>
+            <div className="px-4 pb-1.5 text-[9px] font-mono font-medium tracking-[0.22em] text-[#70695F]">
+              {group}
+            </div>
+            <div className="space-y-0.5">
+              {NAV_ITEMS.filter((it) => it.group === group).map((item) => {
+                const Icon = item.icon;
+                const active = page === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setPage(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`relative w-full flex items-center gap-2.5 px-4 py-2 text-[12px] transition-colors ${
+                      active
+                        ? 'bg-[#1A1714] text-[#F2EFE9] font-medium'
+                        : 'text-[#9E978C] hover:text-[#F2EFE9] hover:bg-[#151310]'
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[#C96A3A]" />
+                    )}
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        active ? 'text-[#C96A3A]' : 'text-[#70695F]'
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ))}
       </nav>
 
-      <div className="p-3 border-t border-slate-800/70 text-[11px]">
+      {/* Active case specimen readout */}
+      <div className="p-3.5 border-t border-[#2A2723]">
         {activeInv ? (
           <button
             onClick={() => {
               setPage('scanner');
               setMobileNavOpen(false);
             }}
-            className="w-full text-left rounded-lg bg-slate-950/90 border border-slate-800 hover:border-cyan-500/40 p-2.5 space-y-1 transition"
+            className="w-full text-left bg-[#151310] border border-[#2A2723] hover:border-[#C96A3A]/50 p-2.5 space-y-1 transition"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-[9.5px] font-mono tracking-[0.14em] text-cyan-400">ACTIVE CASE</span>
-              <span className="text-[9px] font-mono text-slate-500">{activeInv.width}×{activeInv.height}</span>
+            <div className="flex items-center justify-between text-[9px] font-mono tracking-[0.16em]">
+              <span className="text-[#C96A3A]">ACTIVE CASE</span>
+              <span className="text-[#70695F]">
+                {activeInv.width}×{activeInv.height}
+              </span>
             </div>
-            <div className="font-medium text-white truncate">{activeInv.filename}</div>
-            <div className="text-[10px] font-mono text-slate-400 truncate">{activeInv.id}</div>
+            <div className="text-[11.5px] font-medium text-[#F2EFE9] truncate">
+              {activeInv.filename}
+            </div>
+            <div className="text-[9.5px] font-mono text-[#70695F] truncate">{activeInv.id}</div>
           </button>
         ) : (
-          <div className="text-[10px] font-mono text-slate-500 text-center py-1 tracking-wider">READY FOR INGESTION</div>
+          <div className="text-[9.5px] font-mono text-[#70695F] text-center py-1 tracking-[0.16em] uppercase">
+            Ready for Specimen
+          </div>
         )}
       </div>
     </>
   );
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#04060A] text-slate-100">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#11100E] text-[#F2EFE9]">
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[#070A11]/95 backdrop-blur-md border-b border-slate-800/80">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-violet-600 flex items-center justify-center">
-            <Dna className="w-4 h-4 text-white" />
-          </div>
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[#0D0C0A] border-b border-[#2A2723]">
+        <button
+          onClick={() => setPage('command')}
+          className="flex items-center gap-2.5 text-left"
+        >
+          <TruePixelMark size={26} />
           <div>
-            <div className="font-extrabold tracking-[0.06em] text-white text-sm leading-none">TRUEPIXEL</div>
-            <div className="text-[9px] font-mono text-cyan-400 mt-0.5">FORENSIC WORKSTATION</div>
+            <div className="font-semibold tracking-[0.14em] text-[#F2EFE9] text-[13px] leading-none">
+              TRUEPIXEL
+            </div>
+            <div className="text-[8.5px] font-mono text-[#9E978C] mt-0.5 tracking-[0.16em] uppercase">
+              Forensic Lab
+            </div>
           </div>
-        </div>
+        </button>
         <button
           onClick={() => setMobileNavOpen(true)}
-          className="p-2 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200"
+          className="p-2 bg-[#171512] border border-[#2A2723] text-[#F2EFE9]"
           aria-label="Open navigation"
         >
           <Menu className="w-4 h-4" />
@@ -239,16 +282,17 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="lg:hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
+            transition={{ duration: 0.15 }}
+            className="lg:hidden fixed inset-0 z-40 bg-black/70"
             onClick={() => setMobileNavOpen(false)}
           >
             <motion.aside
-              initial={{ x: -260 }}
+              initial={{ x: -256 }}
               animate={{ x: 0 }}
-              exit={{ x: -260 }}
-              transition={{ duration: 0.2 }}
+              exit={{ x: -256 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="w-64 max-w-[82vw] h-full bg-[#070A11] border-r border-slate-800 flex flex-col"
+              className="w-64 max-w-[82vw] h-full bg-[#0D0C0A] border-r border-[#2A2723] flex flex-col"
             >
               {renderSidebarContent()}
             </motion.aside>
@@ -257,26 +301,28 @@ export default function App() {
       </AnimatePresence>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-60 shrink-0 bg-[#070A11] border-r border-slate-800/75 flex-col sticky top-0 h-screen">
+      <aside className="hidden lg:flex w-[236px] shrink-0 bg-[#0D0C0A] border-r border-[#2A2723] flex-col sticky top-0 h-screen">
         {renderSidebarContent()}
       </aside>
 
       {/* Main Forensic Workspace */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 cyber-grid">
+      <main className="flex-1 min-w-0 px-4 py-6 sm:px-7 sm:py-8 lg:px-10 lg:py-9 lab-canvas">
         {backendErr && (
-          <div className="mb-4 max-w-7xl mx-auto rounded-xl bg-rose-500/12 border border-rose-500/35 px-4 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-3">
+          <div className="mb-6 max-w-[1280px] mx-auto bg-[#1F1514] border border-[#B84F4F]/45 px-4 py-2.5 text-xs text-[#E5AAAA] flex items-center justify-between gap-3">
             <span>Backend connection error: {backendErr}</span>
-            <button onClick={loadSystemState} className="underline font-semibold shrink-0">Retry</button>
+            <button onClick={loadSystemState} className="underline font-medium shrink-0 hover:text-[#F2EFE9]">
+              Retry
+            </button>
           </div>
         )}
         <AnimatePresence mode="wait">
           <motion.div
             key={page}
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -5 }}
-            transition={{ duration: 0.16 }}
-            className="max-w-7xl mx-auto"
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-[1280px] mx-auto"
           >
             {page === 'command' && (
               <CommandCenterPage
@@ -299,13 +345,26 @@ export default function App() {
             {page === 'pixeldna' && <PixelDnaPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'xray' && <ForensicXRayPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'graph' && <EvidenceGraphPage investigation={activeInv} onNavigate={setPage} />}
-            {page === 'crossexam' && <CrossExamPage investigation={activeInv} onUpdated={handleInvestigated} onNavigate={setPage} />}
-            {page === 'counterfactual' && <CounterfactualPage investigation={activeInv} onUpdated={handleInvestigated} onNavigate={setPage} />}
-            {page === 'sandbox' && <SandboxPage activeInvestigation={activeInv} samples={samples} onInvestigated={handleInvestigated} onNavigate={setPage} />}
+            {page === 'crossexam' && (
+              <CrossExamPage investigation={activeInv} onUpdated={handleInvestigated} onNavigate={setPage} />
+            )}
+            {page === 'counterfactual' && (
+              <CounterfactualPage investigation={activeInv} onUpdated={handleInvestigated} onNavigate={setPage} />
+            )}
+            {page === 'sandbox' && (
+              <SandboxPage
+                activeInvestigation={activeInv}
+                samples={samples}
+                onInvestigated={handleInvestigated}
+                onNavigate={setPage}
+              />
+            )}
             {page === 'fusion' && <EvidenceFusionPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'uncertainty' && <UncertaintyShieldPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'passport' && <TrustPassportPage investigation={activeInv} onNavigate={setPage} />}
-            {page === 'history' && <HistoryPage history={history} onOpen={handleOpenInvestigation} onDelete={handleDeleteInvestigation} />}
+            {page === 'history' && (
+              <HistoryPage history={history} onOpen={handleOpenInvestigation} onDelete={handleDeleteInvestigation} />
+            )}
             {page === 'reports' && <ReportsPage investigation={activeInv} onNavigate={setPage} />}
           </motion.div>
         </AnimatePresence>
