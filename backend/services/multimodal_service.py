@@ -418,6 +418,24 @@ def _build_multimodal_pdf(data: dict[str, Any], out_path: Path) -> None:
     elif data["modality"] == "video":
         vm = res.get("video_metadata") or {}
         tc = res.get("temporal_consistency") or {}
+        branches = res.get("branch_scores") or {}
+        if branches:
+            story.append(Paragraph("Multi-Branch Specialist Scores (Independent, Uncalibrated)", h2_s))
+            brows = [["Specialist Branch", "Status", "Agg. Score", "Flagged Frames", "Triggered"]]
+            for binfo in branches.values():
+                sc = binfo.get("agg_score")
+                sc_txt = f"{float(sc)*100:.1f}%" if isinstance(sc, (int, float)) else "N/A"
+                fl = binfo.get("flagged_frames")
+                nf = binfo.get("frames_scored")
+                fl_txt = f"{fl}/{nf}" if isinstance(fl, int) and isinstance(nf, int) else "—"
+                brows.append([
+                    _esc(binfo.get("label")),
+                    _esc(binfo.get("status")),
+                    sc_txt,
+                    fl_txt,
+                    "YES" if binfo.get("triggered") else "no",
+                ])
+            story.append(Table(brows, colWidths=[66 * mm, 26 * mm, 24 * mm, 32 * mm, 22 * mm], style=[("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")), ("FONTSIZE", (0, 0), (-1, -1), 7.8)]))
         story.append(Paragraph("Video Metadata & Temporal Consistency", h2_s))
         rows = [[_esc(k), _esc(v)] for k, v in list(vm.items()) + list(tc.items())]
         story.append(Table(rows, colWidths=[80 * mm, 90 * mm], style=[("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")), ("FONTSIZE", (0, 0), (-1, -1), 8)]))

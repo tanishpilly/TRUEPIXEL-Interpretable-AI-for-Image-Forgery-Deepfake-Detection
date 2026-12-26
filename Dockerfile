@@ -1,5 +1,5 @@
 # TRUEPIXEL Zero-PyTorch ONNX Production Dockerfile
-# Rollback target: commit 95bd3bf (Railway deployment 34418fea-37d3-409a-b941-685bf0408078)
+# Rollback target: commit c004be1 (Railway deployment 15f62fdd-24ff-4beb-ac02-d856cfbca67e)
 #
 # Required Railway build arg / env:
 #   TRUEPIXEL_ARTIFACT_BASE_URL=https://github.com/tanishpilly/TRUEPIXEL-Interpretable-AI-for-Image-Forgery-Deepfake-Detection/releases/download/truepixel-onnx-fp32-mmap-v1
@@ -57,7 +57,8 @@ COPY candidate_models/commfor-model-384/commfor_val_calibration.json ./candidate
 COPY commfor_positive_class_results.json ./commfor_positive_class_results.json
 COPY commfor_val_jpeg_results.json ./commfor_val_jpeg_results.json
 
-# Download and SHA-256 verify all 9 pinned FP32 ONNX artifacts + 2 bundled helpers
+# Download and SHA-256 verify all 10 pinned FP32 ONNX artifacts + 2 bundled helpers
+# (9 unchanged v1 assets from truepixel-onnx-fp32-mmap-v1 + resnet50_t2v_fp32.onnx from pinned_url)
 # Fails build cleanly if TRUEPIXEL_ARTIFACT_BASE_URL is missing/unreachable or ANY hash mismatches
 RUN test -n "${TRUEPIXEL_ARTIFACT_BASE_URL}" && \
     python scripts/fetch_onnx_artifacts.py \

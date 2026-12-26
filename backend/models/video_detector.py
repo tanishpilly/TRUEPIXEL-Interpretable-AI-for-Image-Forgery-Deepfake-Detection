@@ -57,12 +57,18 @@ def _to_rel(path: Path) -> str | None:
 class VideoForensicsService:
     """Lazy-loaded video deepfake and temporal-consistency analysis pipeline."""
 
-    def __init__(self, repo_id: str = VIDEO_DEEPFAKE_REPO) -> None:
+    def __init__(self, repo_id: str = VIDEO_DEEPFAKE_REPO, commfor_detector: Any = None) -> None:
         self.repo_id = repo_id
         self.version = f"vit-deepfake-frame-v1 ({repo_id})"
         self.device: Any = "cpu"
         self.onnx_fp32_path = ONNX_PROTO_DIR / "dima806_fp32.onnx"
         self.onnx_subprocess_enabled = bool(ENABLE_ONNX_SUBPROCESS_V2 and self.onnx_fp32_path.exists())
+        # Zero-extra-RAM general-scene synthetic detector (reuses already-loaded CommFor-384 singleton!)
+        self.commfor_detector = commfor_detector
+        # Optional BSD-3-Clause ResNet50 T2V specialist (93.97 MB FP32 ONNX, isolated subprocess)
+        self.t2v_onnx_path = ONNX_PROTO_DIR / "resnet50_t2v_fp32.onnx"
+        self.t2v_subprocess_enabled = bool(ENABLE_ONNX_SUBPROCESS_V2 and self.t2v_onnx_path.exists())
+        self.t2v_repo = "gaetanbrison/deepfake-detector-resnet50-t2v-sora-veo2"
         self.processor = None
         self.model = None
         self.fake_idx = 1
@@ -258,8 +264,13 @@ class VideoForensicsService:
             "license": "Apache-2.0",
             "supported_formats": sorted(e.lstrip(".").upper() for e in ALLOWED_VIDEO_EXTENSIONS),
             "preprocessing": "Uniform frame sampling (up to 6 frames in isolated FP32 ONNX subprocess), optional face crop (+25% margin), ViT 224x224 RGB" if self.onnx_subprocess_enabled else "Uniform frame sampling (up to 16 frames), optional face crop (+25% margin), ViT 224x224 RGB",
-            "hardware_requirements": "CPU (isolated FP32 ONNX subprocess, ~411 MB peak child RAM; weights 327.4 MB)" if self.onnx_subprocess_enabled else "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
-            "memory_requirements": {"weights_mb": 327.4, "estimated_runtime_delta_mb": 411, "recommended_container_mb": 1024} if self.onnx_subprocess_enabled else {"weights_mb": 327.3, "estimated_runtime_delta_mb": 560, "recommended_container_mb": 4096},
+            "hardware_requirements": "CPU (isolated FP32 ONNX subprocesses: dima806 ~411 MB peak, optional ResNet50-T2V ~161 MB peak; CommFor-384 +0 MB extra RAM)" if self.onnx_subprocess_enabled else "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
+            "memory_requirements": {"weights_mb": 421.4 if self.t2v_subprocess_enabled else 327.4, "estimated_runtime_delta_mb": 411, "recommended_container_mb": 1024} if self.onnx_subprocess_enabled else {"weights_mb": 327.3, "estimated_runtime_delta_mb": 560, "recommended_container_mb": 4096},
+            "branch_availability": {
+                "dima806_face": bool(self.onnx_subprocess_enabled or self.loaded),
+                "commfor_general": bool(self.commfor_detector is not None and getattr(self.commfor_detector, "loaded", False)),
+                "resnet50_t2v": bool(self.t2v_subprocess_enabled),
+            },
             "model_status": "available_onnx_subprocess" if self.onnx_subprocess_enabled else ("missing_artifact" if ENABLE_ONNX_SUBPROCESS_V2 else ("available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit")),
             "runtime_status": inf_status,
             "process_rss_mb": get_runtime_memory_mb(),
@@ -269,10 +280,11 @@ class VideoForensicsService:
             "spatiotemporal_architecture": False,
             "error": self.load_error,
             "limitations": [
-                "Frame-level spatial classifier — NOT an end-to-end 3D spatio-temporal video transformer (e.g., VideoMAE / TimeSformer).",
+                "Multi-branch 2D frame-level ensemble (dima806 face-deepfake + CommFor-384 general-scene + optional ResNet50-T2V) — NOT an end-to-end 3D spatio-temporal video transformer (e.g., VideoMAE / TimeSformer).",
+                "Observed FakeParts real-video false-positive rate was 12.5% (2/16 YouTube-derived clips); do NOT treat 92.3% unseen-T2V benchmark accuracy as universal accuracy.",
                 "Temporal consistency metrics (histogram correlation, luminance delta, flicker) are heuristic indicators.",
-                "Non-face AI videos (e.g., Sora/Runway landscapes) are evaluated full-frame and may fall outside the face-deepfake training distribution.",
-                "Single high-scoring frames never trigger a video-level deepfake verdict; aggregation requires sustained multi-frame evidence.",
+                "Non-face AI videos fall back to CommFor-384 and optional ResNet50-T2V; heavily filtered, CGI, or compressed real videos may trigger false positives.",
+                "Single high-scoring frames never trigger a video-level deepfake verdict; aggregation requires sustained multi-frame evidence across >= 50% of sampled frames.",
             ],
         }
 
@@ -455,12 +467,20 @@ class VideoForensicsService:
         prev_hist: np.ndarray | None = None
 
         model_ready = False if use_onnx_sub else self.ensure_loaded()
+        commfor_ready = bool(self.commfor_detector is not None and getattr(self.commfor_detector, "loaded", False))
+        t2v_ready = bool(ENABLE_ONNX_SUBPROCESS_V2 and self.t2v_onnx_path.exists())
         runtime_mode = "unavailable"
         subprocess_telemetry: dict[str, Any] | None = None
+        t2v_telemetry: dict[str, Any] | None = None
         onnx_batch_tensors: list[np.ndarray] = []
+        t2v_batch_tensors: list[np.ndarray] = []
         frame_results: list[dict[str, Any]] = []
         fake_scores: list[float] = []
+        commfor_scores: list[float] = []
+        t2v_scores: list[float] = []
         faces_detected_count = 0
+        _im_mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        _im_std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
         for pos, (f_idx, ts, bgr) in enumerate(sampled_frames):
             # Resize thumbnail for UI & fast temporal analysis
@@ -485,6 +505,7 @@ class VideoForensicsService:
             frame_file = frames_dir / f"frame_{pos:02d}.jpg"
             cv2.imwrite(str(frame_file), thumb, [cv2.IMWRITE_JPEG_QUALITY, 82])
 
+            full_rgb_pil = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
             face_img, face_box = self._extract_face_crop(bgr)
             has_face = face_img is not None
             if has_face:
@@ -494,15 +515,32 @@ class VideoForensicsService:
             frame_label = None
             analysis_target = "face_crop" if has_face else "full_frame"
             if use_onnx_sub:
-                rgb_target = face_img if has_face else Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                rgb_target = face_img if has_face else full_rgb_pil
                 resized = rgb_target.convert("RGB").resize((224, 224), Image.BILINEAR)
                 arr = ((np.asarray(resized, dtype=np.float32) / 255.0) - 0.5) / 0.5
                 onnx_batch_tensors.append(arr.transpose(2, 0, 1).astype(np.float32))
             elif model_ready:
-                rgb_target = face_img if has_face else Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                rgb_target = face_img if has_face else full_rgb_pil
                 fake_prob, frame_label = self._predict_frame_rgb(rgb_target)
                 fake_scores.append(fake_prob)
                 runtime_mode = "pytorch_in_process"
+
+            # Branch 2: Zero-extra-RAM CommFor-384 full-frame general synthetic score
+            cf_score = None
+            if commfor_ready:
+                try:
+                    cf_res = self.commfor_detector.predict(full_rgb_pil)
+                    if cf_res.get("status") == "completed" and isinstance(cf_res.get("score"), (int, float)):
+                        cf_score = float(cf_res["score"])
+                        commfor_scores.append(cf_score)
+                except Exception:
+                    cf_score = None
+
+            # Branch 3: Optional ResNet50-T2V tensor preparation (224x224 ImageNet norm, full-frame)
+            if t2v_ready:
+                r_t2v = full_rgb_pil.resize((224, 224), Image.BILINEAR)
+                a_t2v = ((np.asarray(r_t2v, dtype=np.float32) / 255.0) - _im_mean) / _im_std
+                t2v_batch_tensors.append(a_t2v.transpose(2, 0, 1).astype(np.float32))
 
             frame_conf = None
             if fake_prob is not None:
@@ -518,6 +556,8 @@ class VideoForensicsService:
                 "face_box": face_box,
                 "analysis_target": analysis_target,
                 "deepfake_score": round(fake_prob, 4) if fake_prob is not None else None,
+                "commfor_score": round(cf_score, 4) if cf_score is not None else None,
+                "t2v_score": None,
                 "confidence_label": frame_conf,
                 "predicted_label": frame_label,
                 "suspicious": bool(fake_prob is not None and fake_prob >= 0.65),
@@ -560,6 +600,31 @@ class VideoForensicsService:
                 model_ready = False
                 runtime_mode = "unavailable"
 
+        # Branch 3 execution: sequential isolated subprocess (never concurrent with dima806 -> minimal peak RAM!)
+        if t2v_ready and t2v_batch_tensors:
+            t2v_batch = np.stack(t2v_batch_tensors, axis=0).astype(np.float32)
+            try:
+                sub_t2v = run_onnx_isolated(self.t2v_onnx_path, t2v_batch, timeout_sec=90, max_mem_mb=550)
+                t2v_logits = sub_t2v["outputs"]
+                if len(t2v_logits) == len(frame_results):
+                    for fr, raw_lg in zip(frame_results, t2v_logits):
+                        lg = np.asarray(raw_lg, dtype=np.float64)
+                        lg = lg - np.max(lg)
+                        ex = np.exp(lg)
+                        probs = ex / np.sum(ex)
+                        tp = float(probs[1]) if len(probs) > 1 else 0.0
+                        fr["t2v_score"] = round(tp, 4)
+                        t2v_scores.append(tp)
+                    t2v_telemetry = {
+                        "child_rss_mb": sub_t2v.get("child_rss_mb"),
+                        "child_peak_rss_mb": sub_t2v.get("child_peak_rss_mb"),
+                        "worker_ms": sub_t2v.get("elapsed_ms"),
+                        "torch_imported_child": sub_t2v.get("torch_imported"),
+                        "frames_scored": len(t2v_batch_tensors),
+                    }
+            except Exception:
+                t2v_scores = []
+
         # Aggregate temporal consistency metrics
         mean_lum_delta = round(float(np.mean(lum_deltas)), 4) if lum_deltas else None
         mean_hist_corr = round(float(np.mean(hist_corrs)), 4) if hist_corrs else None
@@ -575,11 +640,24 @@ class VideoForensicsService:
             "face_coverage_ratio": round(faces_detected_count / max(1, len(sampled_frames)), 3),
         }
 
+        # Update per-frame suspicious flag if ANY active specialist strongly flags the frame
+        for fr in frame_results:
+            ds = fr.get("deepfake_score")
+            cs = fr.get("commfor_score")
+            ts_ = fr.get("t2v_score")
+            fr["suspicious"] = bool(
+                (ds is not None and ds >= 0.65)
+                or (cs is not None and cs >= 0.80)
+                or (ts_ is not None and ts_ >= 0.75)
+            )
+
         suspicious_frames = [
             {
                 "frame_index": f["frame_index"],
                 "timestamp_sec": f["timestamp_sec"],
                 "score": f["deepfake_score"],
+                "commfor_score": f.get("commfor_score"),
+                "t2v_score": f.get("t2v_score"),
                 "confidence_label": f.get("confidence_label"),
                 "target": f["analysis_target"],
             }
@@ -592,6 +670,8 @@ class VideoForensicsService:
                 "frame_index": f["frame_index"],
                 "event": "elevated_deepfake_score" if f["suspicious"] else ("abrupt_transition" if ((f["luminance_delta"] or 0) >= 0.22 or (f["histogram_correlation"] is not None and f["histogram_correlation"] <= 0.45)) else "normal"),
                 "score": f["deepfake_score"],
+                "commfor_score": f.get("commfor_score"),
+                "t2v_score": f.get("t2v_score"),
                 "target": f["analysis_target"],
                 "luminance_delta": f["luminance_delta"],
                 "histogram_correlation": f["histogram_correlation"],
@@ -600,10 +680,82 @@ class VideoForensicsService:
             if f["suspicious"] or (f["luminance_delta"] or 0) >= 0.22 or (f["histogram_correlation"] is not None and f["histogram_correlation"] <= 0.45)
         ]
 
-        # Conservative video-level verdict (NEVER flag from 1 single isolated frame,
-        # AND NEVER claim LIKELY REAL VIDEO from absence of detections on a 2D frame-level model!)
+        def _trimmed_agg(vals: list[float]) -> float | None:
+            if not vals:
+                return None
+            ss = sorted(vals)
+            med = float(np.median(ss))
+            tr = ss[1:-1] if len(ss) >= 5 else ss
+            return round(0.55 * med + 0.45 * float(np.mean(tr)), 4)
+
+        dima_agg = _trimmed_agg(fake_scores)
+        cf_agg = _trimmed_agg(commfor_scores)
+        t2v_agg = _trimmed_agg(t2v_scores)
+
+        dima_flagged = sum(1 for s in fake_scores if s >= 0.65)
+        cf_flagged = sum(1 for s in commfor_scores if s >= 0.65)
+        t2v_flagged = sum(1 for s in t2v_scores if s >= 0.65)
+
+        dima_trig = bool(dima_agg is not None and len(fake_scores) >= 3 and dima_agg >= 0.65 and (dima_flagged / len(fake_scores)) >= 0.50)
+        cf_trig = bool(cf_agg is not None and len(commfor_scores) >= 3 and cf_agg >= 0.80 and (cf_flagged / len(commfor_scores)) >= 0.50)
+        t2v_trig = bool(t2v_agg is not None and len(t2v_scores) >= 3 and t2v_agg >= 0.75 and (t2v_flagged / len(t2v_scores)) >= 0.50)
+
+        branch_scores = {
+            "dima806_face": {
+                "label": "dima806 ViT (Face-Deepfake Specialist)",
+                "license": "Apache-2.0",
+                "status": "completed" if fake_scores else "unavailable",
+                "agg_score": dima_agg,
+                "threshold": 0.65,
+                "flagged_frames": dima_flagged if fake_scores else None,
+                "frames_scored": len(fake_scores),
+                "triggered": dima_trig,
+                "role": "Face-crop / frame deepfake classification (strong on LivePortrait/InsightFace)",
+            },
+            "commfor_general": {
+                "label": "CommFor-384 ViT (General-Scene Synthetic)",
+                "license": "MIT",
+                "status": "completed" if commfor_scores else "unavailable",
+                "agg_score": cf_agg,
+                "threshold": 0.80,
+                "flagged_frames": cf_flagged if commfor_scores else None,
+                "frames_scored": len(commfor_scores),
+                "triggered": cf_trig,
+                "role": "Full-frame multi-generator synthetic check (+0 MB extra RAM; strong on CogVideoX/Mochi/OpenSora)",
+            },
+            "resnet50_t2v": {
+                "label": "ResNet50-T2V (Sora/Veo2/T2V Specialist)",
+                "license": "BSD-3-Clause",
+                "status": "completed" if t2v_scores else ("optional_artifact_missing" if not t2v_ready else "error"),
+                "agg_score": t2v_agg,
+                "threshold": 0.75,
+                "flagged_frames": t2v_flagged if t2v_scores else None,
+                "frames_scored": len(t2v_scores),
+                "triggered": t2v_trig,
+                "role": "Full-frame text-to-video specialist (FakeParts: Sora/Veo2/Wan2.1/LTX/OpenSora)",
+            },
+        }
+        triggered_branches = [k for k, v in branch_scores.items() if v["triggered"]]
+        any_branch_ready = bool(fake_scores or commfor_scores or t2v_scores)
+
+        # Conservative multi-branch domain status & verdict
+        # (NEVER claim LIKELY REAL VIDEO from absence of detections!)
         face_cov = temporal["face_coverage_ratio"]
-        if faces_detected_count == 0:
+        if commfor_scores and t2v_scores:
+            domain_status = "MULTI_BRANCH_GENERAL_AND_T2V"
+            domain_note = (
+                "Evaluated with 3 independent specialist branches: dima806 (face-deepfake), "
+                "CommFor-384 (general-scene synthetic, +0 MB extra RAM), and ResNet50-T2V (Sora/Veo2/T2V). "
+                "No 3D temporal transformer (VideoMAE) is active in this 1 GB runtime."
+            )
+        elif commfor_scores:
+            domain_status = "MULTI_BRANCH_GENERAL_AND_FACE"
+            domain_note = (
+                "Evaluated with 2 independent branches: dima806 (face-deepfake) + CommFor-384 "
+                "(general-scene synthetic, +0 MB extra RAM). Covers non-face scenes better than dima806 alone, "
+                "though ResNet50-T2V and 3D VideoMAE are not active in this runtime."
+            )
+        elif faces_detected_count == 0:
             domain_status = "OUT_OF_DOMAIN_NO_FACES"
             domain_note = (
                 "No faces were detected across sampled frames. dima806 is a 2D face/image deepfake "
@@ -622,46 +774,49 @@ class VideoForensicsService:
                 "but analysis uses 2D frame-level spatial classification ONLY (no 3D temporal / VideoMAE model)."
             )
 
-        if not model_ready or not fake_scores:
+        if not any_branch_ready:
             verdict = "INCONCLUSIVE"
             agg_score = None
-            reasoning = self.load_error or "Pretrained video deepfake model is unavailable; extracted metadata and temporal signals only."
+            reasoning = self.load_error or "No video specialist models were available; extracted metadata and temporal signals only."
         else:
-            sorted_s = sorted(fake_scores)
-            median_score = float(np.median(sorted_s))
-            # Trimmed mean reduces sensitivity to single outlier frame
-            trimmed = sorted_s[1:-1] if len(sorted_s) >= 5 else sorted_s
-            agg_score = round(0.55 * median_score + 0.45 * float(np.mean(trimmed)), 4)
-            high_ratio = sum(1 for s in fake_scores if s >= 0.65) / len(fake_scores)
-
-            if len(fake_scores) < 3:
-                verdict = "INCONCLUSIVE"
-                reasoning = (
-                    f"Video contained only {len(fake_scores)} readable frame(s) — insufficient temporal "
-                    f"evidence for any assessment (aggregated frame score: {agg_score:.3f})."
-                )
-            elif agg_score >= 0.65 and high_ratio >= 0.50:
+            max_frames_scored = max(len(fake_scores), len(commfor_scores), len(t2v_scores))
+            if triggered_branches:
+                agg_score = max(float(branch_scores[k]["agg_score"]) for k in triggered_branches)
                 verdict = "SYNTHETIC INDICATORS DETECTED"
-                reasoning = (
-                    f"Elevated frame-level synthetic indicators across {int(high_ratio*100)}% of sampled frames "
-                    f"({len(suspicious_frames)}/{len(fake_scores)} frames >= 0.65; uncalibrated trimmed-median score {agg_score:.3f}). "
-                    "Note: frame-level spatial indicator only — verify suspicious timestamps manually; does not identify the generator."
+                trig_desc = ", ".join(
+                    f"{branch_scores[k]['label']} ({branch_scores[k]['agg_score']*100:.1f}%, {branch_scores[k]['flagged_frames']}/{branch_scores[k]['frames_scored']} frames >= 65%)"
+                    for k in triggered_branches
                 )
-            elif len(suspicious_frames) == 0 and agg_score <= 0.35:
+                reasoning = (
+                    f"Sustained multi-frame synthetic indicators detected by {len(triggered_branches)} specialist branch(es): "
+                    f"{trig_desc}. Individual model scores are kept separate (uncalibrated); verify flagged timestamps manually. "
+                    "Does not cryptographically identify the specific generator."
+                )
+            elif max_frames_scored < 3:
+                agg_score = dima_agg if dima_agg is not None else (cf_agg if cf_agg is not None else t2v_agg)
                 verdict = "INCONCLUSIVE"
                 reasoning = (
-                    f"No strong synthetic indicators were found in the {len(fake_scores)} sampled frames "
-                    f"(uncalibrated trimmed-median frame score: {agg_score:.3f}, suspicious frames: 0/{len(fake_scores)}). "
-                    "This does NOT establish that the video is authentic or non-AI-generated. "
-                    "Frame-level spatial ViT (dima806) cannot reliably detect modern AI video generators (e.g., Gemini/Veo, Sora, Runway, Kling) or temporal artifacts."
+                    f"Video contained only {max_frames_scored} readable frame(s) — insufficient evidence for any assessment."
                 )
             else:
-                verdict = "INCONCLUSIVE"
-                reasoning = (
-                    f"Mixed, borderline, or isolated frame-level signals (uncalibrated trimmed-median score {agg_score:.3f}, "
-                    f"{len(suspicious_frames)}/{len(fake_scores)} suspicious frames, score std={score_std}). "
-                    "Does NOT establish authenticity or deepfake manipulation."
+                # Choose primary display score conservatively (dima806 if available, else CommFor)
+                agg_score = max(
+                    [s for s in (dima_agg, cf_agg, t2v_agg) if s is not None],
+                    default=None,
                 )
+                verdict = "INCONCLUSIVE"
+                parts = []
+                if dima_agg is not None:
+                    parts.append(f"dima806={dima_agg*100:.1f}% ({dima_flagged}/{len(fake_scores)})")
+                if cf_agg is not None:
+                    parts.append(f"CommFor-384={cf_agg*100:.1f}% ({cf_flagged}/{len(commfor_scores)})")
+                if t2v_agg is not None:
+                    parts.append(f"ResNet50-T2V={t2v_agg*100:.1f}% ({t2v_flagged}/{len(t2v_scores)})")
+                reasoning = (
+                    f"No specialist branch reached sustained multi-frame threshold across {max_frames_scored} sampled frames "
+                    f"({', '.join(parts)}). This does NOT establish that the video is authentic or non-AI-generated."
+                )
+            model_ready = True
 
         # Optional 3D spatiotemporal VideoMAE clip inference (separate from frame-level ViT score)
         spatiotemporal_result = None
@@ -677,28 +832,34 @@ class VideoForensicsService:
             "overall_assessment": verdict,
             "authenticity_status": "NOT ESTABLISHED",
             "model_prediction": (
-                f"Frame-level spatial ViT (dima806 FP32): {len(suspicious_frames)}/{len(fake_scores)} frames flagged >= 65%"
-                if fake_scores
+                "Multi-branch scores — " + " | ".join(
+                    f"{k}: {v['agg_score']*100:.1f}% ({v['flagged_frames']}/{v['frames_scored']} >=65%{' · TRIGGERED' if v['triggered'] else ''})"
+                    for k, v in branch_scores.items() if v["agg_score"] is not None
+                )
+                if any_branch_ready
                 else "No frame-level model prediction available"
             ),
-            "measured_score_label": "Uncalibrated trimmed-median frame-level synthetic score" if agg_score is not None else "Score unavailable",
+            "measured_score_label": "Highest triggered/observed uncalibrated specialist branch score (trimmed-median)" if agg_score is not None else "Score unavailable",
             "measured_score_value": agg_score,
             "domain_status": domain_status,
             "evidence_observed": [
                 f"{len(sampled_frames)} uniformly sampled frames ({'capped at 6 in 1 GB ONNX mode' if use_onnx_sub else 'standard sampling'}).",
-                f"Suspicious frames (>= 0.65): {len(suspicious_frames)}/{len(fake_scores) if fake_scores else 0}.",
+                *(
+                    f"{v['label']}: {v['agg_score']*100:.1f}% (flagged {v['flagged_frames']}/{v['frames_scored']} >= 65%, thr={int(v['threshold']*100)}%, triggered={'YES' if v['triggered'] else 'no'})."
+                    for v in branch_scores.values() if v["agg_score"] is not None
+                ),
                 f"Face coverage (YuNet): {faces_detected_count}/{len(sampled_frames)} frames ({face_cov*100:.0f}%).",
                 f"Temporal consistency: mean luminance delta={mean_lum_delta}, mean histogram correlation={mean_hist_corr}, abrupt transitions={flicker_events}.",
             ],
             "scope_and_limitations": [
                 domain_note,
-                "dima806/deepfake_vs_real_image_detection is a 2D frame-level image classifier, NOT a universal AI-video detector.",
+                "Multi-branch frame-level ensemble: FakeParts benchmark (n=76 clips) measured 92.3% Acc / 94.4% Recall / 12.5% FPR on unseen T2V when all 3 branches run; 75.0% Acc / 69.4% Recall with dima806 + CommFor-384 only (vs 51.9% / 30.6% baseline).",
                 "3D spatiotemporal VideoMAE is disabled in this 1 GB runtime.",
-                "Cannot attribute videos to specific generators (e.g., Gemini/Veo, Sora, Runway, Kling).",
+                "Cannot cryptographically identify specific generators (e.g., Gemini/Veo, Sora, Runway, Kling) or guarantee zero false positives on heavily filtered/CGI real clips.",
             ],
             "does_not_establish": [
                 "Zero suspicious frames does NOT prove the video is authentic or non-AI-generated.",
-                "Does NOT rule out Gemini/Veo, Sora, Runway, Kling, Pika, or other modern AI video generators.",
+                "FakeParts real clips are YouTube-derived (n=16); real-world smartphone/CGI footage FPR requires ongoing validation.",
                 "Does NOT rule out edits between sampled frames or audio-visual lip-sync manipulation.",
             ],
         }
@@ -709,7 +870,10 @@ class VideoForensicsService:
             "status": "completed" if model_ready else "partial_model_unavailable",
             "runtime_mode": runtime_mode,
             "subprocess_telemetry": subprocess_telemetry,
-            "model_name": "ViT Frame-Level Deepfake Detector + VideoMAE 3D Spatiotemporal + YuNet Face",
+            "t2v_subprocess_telemetry": t2v_telemetry,
+            "branch_scores": branch_scores,
+            "triggered_branches": triggered_branches,
+            "model_name": "Multi-Branch Video Forensics (dima806 Face + CommFor-384 General + Optional ResNet50-T2V)",
             "model_version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",
             "license": "Apache-2.0 (frame ViT) / MIT (VideoMAE & YuNet)",

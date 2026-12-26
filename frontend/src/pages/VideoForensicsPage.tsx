@@ -81,7 +81,7 @@ export function VideoForensicsPage({
       )}
       {!v2LazyEnabled && onnxSubprocessEnabled && (
         <InlineAlert tone="info">
-          Running live <strong>dima806 FP32 ONNX</strong> frame-level deepfake inference inside an isolated subprocess (capped at 6 uniformly sampled frames, zero PyTorch). 3D spatiotemporal VideoMAE remains disabled in this 1 GB runtime.
+          Running live multi-branch frame forensics: <strong>dima806 FP32 ONNX</strong> (face deepfake, isolated subprocess) + <strong>CommFor-384</strong> (general-scene synthetic, zero extra RAM) + optional <strong>ResNet50-T2V</strong> when bundled. 3D spatiotemporal VideoMAE remains disabled in this 1 GB runtime.
         </InlineAlert>
       )}
 
@@ -161,6 +161,43 @@ export function VideoForensicsPage({
 
           <ForensicStructurePanel structure={r.forensic_structure} verdict={result.final_verdict} />
 
+          {r.branch_scores && (
+            <div className="lab-panel overflow-hidden">
+              <div className="px-5 py-3 bg-[#13110F] border-b border-[#2A2723] text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">
+                Independent Specialist Branches (Uncalibrated · Kept Separate)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-[#2A2723]">
+                {Object.entries(r.branch_scores).map(([key, b]: [string, any]) => (
+                  <div key={key} className="bg-[#171512] p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-[#F2EFE9]">{b.label}</span>
+                      <span
+                        className={`text-[9px] font-mono uppercase px-1.5 py-0.5 border ${
+                          b.triggered
+                            ? 'border-[#B84F4F]/60 text-[#E09393] bg-[#B84F4F]/10'
+                            : b.status === 'completed'
+                              ? 'border-[#3C3731] text-[#A39B90]'
+                              : 'border-[#3C3731] text-[#70695F]'
+                        }`}
+                      >
+                        {b.triggered ? 'TRIGGERED' : b.status === 'completed' ? 'OK' : 'OFFLINE'}
+                      </span>
+                    </div>
+                    <div className={`font-mono text-2xl font-semibold ${b.triggered ? 'text-[#E09393]' : 'text-[#F2EFE9]'}`}>
+                      {typeof b.agg_score === 'number' ? `${(b.agg_score * 100).toFixed(1)}%` : 'N/A'}
+                    </div>
+                    <div className="font-mono text-[10px] text-[#8E877D]">
+                      {b.status === 'completed'
+                        ? `Flagged ${b.flagged_frames}/${b.frames_scored} frames ≥ 65% · thr ${(b.threshold * 100).toFixed(0)}%`
+                        : b.status}
+                    </div>
+                    <div className="text-[10.5px] text-[#7E776D] leading-snug">{b.role}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-px bg-[#2A2723] border border-[#2A2723] font-mono text-xs">
             {[
               ['Resolution', `${vm.width || '—'}×${vm.height || '—'}`],
@@ -178,7 +215,7 @@ export function VideoForensicsPage({
           </div>
 
           <div className="bg-[#151310] border border-[#2A2723] px-4 py-2.5 text-[11px] text-[#A39B90]">
-            Interpretation note: Zero suspicious frames does <strong className="text-[#F2EFE9]">not</strong> prove a video is authentic — non-face scenes, subtle edits, unseen generators, or unavailable models can all yield zero flagged frames.
+            Interpretation note: Zero suspicious frames does <strong className="text-[#F2EFE9]">not</strong> prove a video is authentic — non-face scenes, subtle edits, unseen generators, or unavailable models can all yield zero flagged frames. Conversely, in our 76-clip FakeParts benchmark, the 3-branch ensemble had an observed <strong className="text-[#E0BC7A]">12.5% real-video false-positive rate (2/16 YouTube-derived clips)</strong>; benchmark accuracy is <strong className="text-[#F2EFE9]">not</strong> universal accuracy.
           </div>
 
           {r.spatiotemporal_videomae && r.spatiotemporal_videomae.status === 'completed' && (
@@ -260,6 +297,12 @@ export function VideoForensicsPage({
                       </span>
                     </div>
                     <div className="text-[#70695F]">{fr.analysis_target}</div>
+                    {(typeof fr.commfor_score === 'number' || typeof fr.t2v_score === 'number') && (
+                      <div className="flex flex-wrap gap-x-2 text-[9px] text-[#8E877D]">
+                        {typeof fr.commfor_score === 'number' && <span>CF {(fr.commfor_score * 100).toFixed(0)}%</span>}
+                        {typeof fr.t2v_score === 'number' && <span>T2V {(fr.t2v_score * 100).toFixed(0)}%</span>}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

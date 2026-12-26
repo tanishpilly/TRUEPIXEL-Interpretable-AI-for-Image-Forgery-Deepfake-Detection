@@ -121,6 +121,14 @@ def main() -> int:
                     else:
                         tmp.unlink(missing_ok=True)
                         msg = f"source copy failed: {msg_s}"
+            elif art.get("pinned_url"):
+                url = str(art["pinned_url"])
+                action = f"download:{url}"
+                try:
+                    download_verified(url, dest, exp_bytes, exp_sha)
+                    ok, msg = verify_file(dest, exp_bytes, exp_sha)
+                except Exception as exc:
+                    ok, msg = False, str(exc)
             elif args.base_url:
                 base = args.base_url.rstrip("/")
                 url = f"{base}/{art['release_asset_name']}"

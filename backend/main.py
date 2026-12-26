@@ -146,7 +146,7 @@ else:
     ai_gen_detector = AIGeneratedDetector()
     commfor_detector = CommForAIDetector()
 gen_attr_detector = GeneratorAttributionDetector()
-video_detector = VideoForensicsService()
+video_detector = VideoForensicsService(commfor_detector=commfor_detector)
 audio_detector = AudioForensicsService()
 
 

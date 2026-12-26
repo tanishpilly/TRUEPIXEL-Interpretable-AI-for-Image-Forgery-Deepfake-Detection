@@ -171,6 +171,22 @@
       "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
       "release_asset_name": "dima806_fp32.data",
       "notes": "Bit-exact FP32 mmap weights (~28.9 MiB anon RAM in Linux isolated subprocess vs ~501.7 MiB protobuf copy)."
+    },
+    {
+      "id": "resnet50_t2v_fp32",
+      "filename": "resnet50_t2v_fp32.onnx",
+      "target_subdir": "onnx",
+      "role": "tier2_video_t2v_specialist_subprocess",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 93966782,
+      "sha256": "f78508f25b32d86dfa17570a815e30e100d20a2ec992c0bf5b245383c6a818d9",
+      "upstream_source": "https://huggingface.co/gaetanbrison/deepfake-detector-resnet50-t2v-sora-veo2",
+      "license": "BSD-3-Clause",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "resnet50_t2v_fp32.onnx",
+      "pinned_url": "https://github.com/tanishpilly/TRUEPIXEL-Interpretable-AI-for-Image-Forgery-Deepfake-Detection/releases/download/truepixel-onnx-t2v-resnet50-v1/resnet50_t2v_fp32.onnx",
+      "notes": "ResNet-50 frame-level T2V specialist (FakeParts: Sora/Veo2 trained; generalizes to Wan2.1/LTX/OpenSora). Isolated zero-PyTorch subprocess (~160.5 MB peak child RSS). Observed real-video FPR: 12.5% (2/16) in 3-branch FakeParts benchmark."
     }
   ],
   "bundled_helper_artifacts": [
