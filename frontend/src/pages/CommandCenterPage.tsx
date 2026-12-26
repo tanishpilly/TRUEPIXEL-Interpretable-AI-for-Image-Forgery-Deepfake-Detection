@@ -46,15 +46,21 @@ export function CommandCenterPage({
   const cifakeM = datasetsStatus?.cifake_metrics?.test_metrics;
   const loc = datasetsStatus?.localization_audit;
   const testM = forg?.metrics_summary;
-  const f1Val = testM?.f1 ?? testM?.f1_tampered;
+  const accVal = testM?.accuracy;
+  const f1Val = testM?.f1_tampered ?? testM?.f1;
+  const precVal = testM?.precision_tampered ?? testM?.precision;
+  const recVal = testM?.recall_tampered ?? testM?.recall;
+  const aucVal = testM?.roc_auc;
+  const splicingRecall = testM?.splicing_Tp_D?.recall;
+  const copyMoveRecall = testM?.copy_move_Tp_S?.recall;
 
   const metricChart = testM
     ? [
-        { metric: 'Accuracy', value: +(testM.accuracy * 100).toFixed(1) },
-        { metric: 'Precision', value: +((testM.precision ?? testM.precision_tampered) * 100).toFixed(1) },
-        { metric: 'Recall', value: +((testM.recall ?? testM.recall_tampered) * 100).toFixed(1) },
-        { metric: 'F1 Score', value: +(f1Val * 100).toFixed(1) },
-        { metric: 'ROC-AUC', value: testM.roc_auc ? +(testM.roc_auc * 100).toFixed(1) : 0 },
+        { metric: 'Accuracy', value: accVal !== undefined ? +(accVal * 100).toFixed(2) : 0, display: accVal !== undefined ? `${(accVal * 100).toFixed(2)}%` : '—' },
+        { metric: 'F1 (Tp)', value: f1Val !== undefined ? +(f1Val * 100).toFixed(2) : 0, display: f1Val !== undefined ? `${(f1Val * 100).toFixed(2)}%` : '—' },
+        { metric: 'ROC-AUC', value: aucVal !== undefined ? +(aucVal * 100).toFixed(2) : 0, display: aucVal !== undefined ? aucVal.toFixed(4) : '—' },
+        { metric: 'Splicing Rec.', value: splicingRecall !== undefined ? +(splicingRecall * 100).toFixed(2) : 0, display: splicingRecall !== undefined ? `${(splicingRecall * 100).toFixed(2)}%` : '—' },
+        { metric: 'Copy-Move Rec.', value: copyMoveRecall !== undefined ? +(copyMoveRecall * 100).toFixed(2) : 0, display: copyMoveRecall !== undefined ? `${(copyMoveRecall * 100).toFixed(2)}%` : '—' },
       ]
     : [];
 
@@ -102,11 +108,18 @@ export function CommandCenterPage({
           </div>
           <div>
             <div className={`text-2xl font-mono font-semibold ${forg?.loaded ? 'text-[#9CC7A8]' : 'text-[#E0BC7A]'}`}>
-              {forg?.loaded ? (f1Val !== undefined ? `${(f1Val * 100).toFixed(1)}% F1` : 'Loaded') : 'Offline'}
+              {forg?.loaded ? (accVal !== undefined ? `${(accVal * 100).toFixed(2)}% Acc` : 'Loaded') : 'Offline'}
             </div>
-            <div className="text-[10.5px] text-[#7E776D] mt-1 font-mono truncate">
-              {forg?.loaded ? `${forg.architecture?.toUpperCase()} · ${forg.model_version}` : 'Missing checkpoint'}
+            <div className="text-[10.5px] text-[#A39B90] mt-1 font-mono truncate">
+              {forg?.loaded
+                ? `F1 ${f1Val !== undefined ? `${(f1Val * 100).toFixed(2)}%` : '—'} · AUC ${aucVal !== undefined ? aucVal.toFixed(4) : '—'}`
+                : 'Missing checkpoint'}
             </div>
+            {forg?.loaded && (
+              <div className="text-[9.5px] text-[#70695F] mt-0.5 font-mono truncate">
+                {forg.architecture?.toUpperCase()} · {forg.model_version}
+              </div>
+            )}
           </div>
         </div>
 
@@ -194,50 +207,90 @@ export function CommandCenterPage({
           </div>
 
           {testM ? (
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-center">
-              <div className="md:col-span-3 h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={metricChart} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="2 3" stroke="#2A2723" vertical={false} />
-                    <XAxis dataKey="metric" tick={{ fill: '#9E978C', fontSize: 10.5 }} axisLine={{ stroke: '#2A2723' }} tickLine={false} />
-                    <YAxis domain={[0, 100]} tick={{ fill: '#70695F', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(201,106,58,0.08)' }}
-                      contentStyle={{
-                        background: '#171512',
-                        border: '1px solid #3C3731',
-                        borderRadius: '2px',
-                        fontSize: 11.5,
-                        color: '#F2EFE9',
-                      }}
-                      formatter={(v: any) => [`${v}%`, 'Score']}
-                    />
-                    <Bar dataKey="value" fill="#C96A3A" radius={[1, 1, 0, 0]} maxBarSize={38} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              {cm && (
-                <div className="md:col-span-2 space-y-2.5">
-                  <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#9E978C]">
-                    Confusion Matrix
-                  </div>
-                  <div className="grid grid-cols-3 gap-px bg-[#2A2723] border border-[#2A2723] text-center text-xs font-mono">
-                    <div className="bg-[#13110F] py-2" />
-                    <div className="bg-[#13110F] py-2 text-[10px] text-[#9E978C]">Pred Au</div>
-                    <div className="bg-[#13110F] py-2 text-[10px] text-[#9E978C]">Pred Tp</div>
-                    <div className="bg-[#13110F] flex items-center justify-end pr-2 text-[10px] text-[#9E978C]">
-                      True Au
-                    </div>
-                    <div className="bg-[#18211B] py-4 text-[#9CC7A8] font-semibold text-sm">{cm[0][0]}</div>
-                    <div className="bg-[#211615] py-4 text-[#E09393] text-sm">{cm[0][1]}</div>
-                    <div className="bg-[#13110F] flex items-center justify-end pr-2 text-[10px] text-[#9E978C]">
-                      True Tp
-                    </div>
-                    <div className="bg-[#211615] py-4 text-[#E09393] text-sm">{cm[1][0]}</div>
-                    <div className="bg-[#18211B] py-4 text-[#9CC7A8] font-semibold text-sm">{cm[1][1]}</div>
+            <div className="space-y-4">
+              {/* Exact labelled test metric readout strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-px bg-[#2A2723] border border-[#2A2723] font-mono">
+                <div className="bg-[#13110F] px-3 py-2.5">
+                  <div className="text-[9px] uppercase tracking-[0.12em] text-[#7E776D]">Accuracy</div>
+                  <div className="text-sm font-semibold text-[#9CC7A8] mt-0.5">
+                    {accVal !== undefined ? `${(accVal * 100).toFixed(2)}%` : '—'}
                   </div>
                 </div>
-              )}
+                <div className="bg-[#13110F] px-3 py-2.5">
+                  <div className="text-[9px] uppercase tracking-[0.12em] text-[#7E776D]">F1 (Tampered)</div>
+                  <div className="text-sm font-semibold text-[#F2EFE9] mt-0.5">
+                    {f1Val !== undefined ? `${(f1Val * 100).toFixed(2)}%` : '—'}
+                  </div>
+                </div>
+                <div className="bg-[#13110F] px-3 py-2.5">
+                  <div className="text-[9px] uppercase tracking-[0.12em] text-[#7E776D]">ROC-AUC</div>
+                  <div className="text-sm font-semibold text-[#F2EFE9] mt-0.5">
+                    {aucVal !== undefined ? aucVal.toFixed(4) : '—'}
+                  </div>
+                </div>
+                <div className="bg-[#13110F] px-3 py-2.5">
+                  <div className="text-[9px] uppercase tracking-[0.12em] text-[#7E776D]">Splicing Rec. (Tp_D)</div>
+                  <div className="text-sm font-semibold text-[#F2EFE9] mt-0.5">
+                    {splicingRecall !== undefined ? `${(splicingRecall * 100).toFixed(2)}%` : '—'}
+                  </div>
+                </div>
+                <div className="bg-[#13110F] px-3 py-2.5">
+                  <div className="text-[9px] uppercase tracking-[0.12em] text-[#7E776D]">Copy-Move Rec. (Tp_S)</div>
+                  <div className="text-sm font-semibold text-[#F2EFE9] mt-0.5">
+                    {copyMoveRecall !== undefined ? `${(copyMoveRecall * 100).toFixed(2)}%` : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-center">
+                <div className="md:col-span-3 h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={metricChart} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="2 3" stroke="#2A2723" vertical={false} />
+                      <XAxis dataKey="metric" tick={{ fill: '#9E978C', fontSize: 10 }} axisLine={{ stroke: '#2A2723' }} tickLine={false} />
+                      <YAxis domain={[0, 100]} tick={{ fill: '#70695F', fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        cursor={{ fill: 'rgba(201,106,58,0.08)' }}
+                        contentStyle={{
+                          background: '#171512',
+                          border: '1px solid #3C3731',
+                          borderRadius: '2px',
+                          fontSize: 11.5,
+                          color: '#F2EFE9',
+                        }}
+                        formatter={(_v: any, _name: any, item: any) => [item?.payload?.display ?? `${_v}%`, item?.payload?.metric ?? 'Metric']}
+                      />
+                      <Bar dataKey="value" fill="#C96A3A" radius={[1, 1, 0, 0]} maxBarSize={38} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                {cm && (
+                  <div className="md:col-span-2 space-y-2.5">
+                    <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#9E978C]">
+                      Confusion Matrix
+                    </div>
+                    <div className="grid grid-cols-3 gap-px bg-[#2A2723] border border-[#2A2723] text-center text-xs font-mono">
+                      <div className="bg-[#13110F] py-2" />
+                      <div className="bg-[#13110F] py-2 text-[10px] text-[#9E978C]">Pred Au</div>
+                      <div className="bg-[#13110F] py-2 text-[10px] text-[#9E978C]">Pred Tp</div>
+                      <div className="bg-[#13110F] flex items-center justify-end pr-2 text-[10px] text-[#9E978C]">
+                        True Au
+                      </div>
+                      <div className="bg-[#18211B] py-4 text-[#9CC7A8] font-semibold text-sm">{cm[0][0]}</div>
+                      <div className="bg-[#211615] py-4 text-[#E09393] text-sm">{cm[0][1]}</div>
+                      <div className="bg-[#13110F] flex items-center justify-end pr-2 text-[10px] text-[#9E978C]">
+                        True Tp
+                      </div>
+                      <div className="bg-[#211615] py-4 text-[#E09393] text-sm">{cm[1][0]}</div>
+                      <div className="bg-[#18211B] py-4 text-[#9CC7A8] font-semibold text-sm">{cm[1][1]}</div>
+                    </div>
+                    <div className="text-[10px] font-mono text-[#7E776D] pt-0.5">
+                      Prec (Tp): {precVal !== undefined ? `${(precVal * 100).toFixed(2)}%` : '—'} · Rec (Tp):{' '}
+                      {recVal !== undefined ? `${(recVal * 100).toFixed(2)}%` : '—'}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="py-12 text-center text-xs text-[#8E877D] font-mono">
