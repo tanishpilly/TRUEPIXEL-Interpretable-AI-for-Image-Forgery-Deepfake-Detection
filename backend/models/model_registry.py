@@ -11,7 +11,7 @@ from __future__ import annotations
 import importlib.util
 from typing import Any
 
-from backend.config import CONTAINER_MEMORY_LIMIT_MB, ENABLE_V2_LAZY_MODELS
+from backend.config import CONTAINER_MEMORY_LIMIT_MB, ENABLE_ONNX_SUBPROCESS_V2, ENABLE_V2_LAZY_MODELS
 from backend.forensic.provenance import C2PA_IMPORT_ERROR, C2PA_VERSION, HAS_C2PA
 from backend.runtime_metrics import runtime_telemetry_dict
 
@@ -229,6 +229,7 @@ def build_model_registry(
 
     telemetry = runtime_telemetry_dict(CONTAINER_MEMORY_LIMIT_MB)
     telemetry["v2_lazy_models_enabled"] = bool(ENABLE_V2_LAZY_MODELS)
+    telemetry["onnx_subprocess_v2_enabled"] = bool(ENABLE_ONNX_SUBPROCESS_V2)
 
     summary = {
         "total_registered": len(entries),

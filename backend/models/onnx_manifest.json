@@ -1,0 +1,196 @@
+{
+  "manifest_version": "1.1.0",
+  "artifact_bundle_tag": "truepixel-onnx-fp32-mmap-v1",
+  "policy": {
+    "sha256_required": true,
+    "exact_size_required": true,
+    "allow_unverified_downloads": false,
+    "reject_int8_dima806": true,
+    "mmap_external_data_enabled": true,
+    "notes": "Artifacts MUST NOT be committed directly to regular Git history. ViT FP32 models use ONNX external-data format (.onnx graph + .data weights) so Linux ONNX Runtime mmaps weights with ~29 MiB anon RAM instead of ~502 MiB protobuf duplication. Build fails if any required file is missing, truncated, or fails SHA-256."
+  },
+  "distribution_evaluation": {
+    "github_release_assets": {
+      "pros": [
+        "All 9 FP32 files total ~757 MB (< 2 GiB per-file limit, well within GitHub Release limits).",
+        "Single release tag keeps backend code and model weights atomically versioned.",
+        "Zero extra account/HF token required; direct CDN HTTPS downloads with immutable release assets.",
+        "Simple Python fetch during Docker build with zero extra CLI dependency."
+      ],
+      "cons": [
+        "Release assets can be manually deleted/overwritten if tag protection is not enabled.",
+        "No built-in Xet/LFS chunk deduplication across future model revisions."
+      ],
+      "verdict": "RECOMMENDED for initial deployment of pinned v1 bundle (protect release tag + enforce SHA-256 in Dockerfile)."
+    },
+    "huggingface_model_repo": {
+      "pros": [
+        "Immutable commit SHA pinning via /resolve/<commit_sha>/<filename>.",
+        "Built for ML artifact hosting with license cards, model cards, and chunked CDN caching.",
+        "Clean licensing separation per model if mirroring third-party MIT/Apache-2.0 weights."
+      ],
+      "cons": [
+        "Requires creating/maintaining an external HF repo and tracking upstream license redistribution terms explicitly.",
+        "Extra rate-limiting/anonymous download throttling can occasionally slow cold CI builds."
+      ],
+      "verdict": "STRONG ALTERNATIVE when scaling to multiple versioned model bundles or sharing weights publicly with full model cards."
+    }
+  },
+  "artifacts": [
+    {
+      "id": "commfor_384_fp32_graph",
+      "filename": "commfor_384_fp32.onnx",
+      "target_subdir": "onnx",
+      "role": "v1_primary_highres_ai_detector_graph",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 118169,
+      "sha256": "c9c8e6f16902978eb45faa96fbd64a4dd3b2006009b84e96db69d13a85eff8aa",
+      "upstream_source": "https://huggingface.co/OwensLab/commfor-model-384",
+      "license": "MIT",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "commfor_384_fp32.onnx",
+      "notes": "External-data ONNX graph paired with commfor_384_fp32.data. Max FP32 logit diff vs PyTorch: 2.19e-05."
+    },
+    {
+      "id": "commfor_384_fp32_data",
+      "filename": "commfor_384_fp32.data",
+      "target_subdir": "onnx",
+      "role": "v1_primary_highres_ai_detector_weights",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 87247872,
+      "sha256": "8a30284fa61428bba31a0f908c8b19ede608c503a207a8813fb7f54fe798a339",
+      "upstream_source": "https://huggingface.co/OwensLab/commfor-model-384",
+      "license": "MIT",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "commfor_384_fp32.data",
+      "notes": "Bit-exact FP32 mmap weight blob for OwensLab/commfor-model-384 (CVPR 2025)."
+    },
+    {
+      "id": "casia_v2_fp32",
+      "filename": "casia_v2_fp32.onnx",
+      "target_subdir": "onnx",
+      "role": "v1_manipulation_detector",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 16030407,
+      "sha256": "20375c282df511615e099ea701147f1df179ce2c74611825c0dd19267f9213b0",
+      "upstream_source": "Project checkpoint trained_models/casia_forgery_grouped_v2.pt (EfficientNet-B0, CASIA 2.0 grouped-v2)",
+      "license": "Project research weights (CASIA 2.0 academic research terms)",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "casia_v2_fp32.onnx",
+      "notes": "Max FP32 logit diff vs PyTorch: 9.0e-07. Paired with casia_v2_classifier_weight.npy for exact pure-NumPy GAP-CAM."
+    },
+    {
+      "id": "casia_v2_classifier_weight",
+      "filename": "casia_v2_classifier_weight.npy",
+      "target_subdir": "onnx",
+      "role": "v1_manipulation_gap_cam_head",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 10368,
+      "sha256": "35a0ae8c7cebaf36fdf6e74b4c1a0fa7003f296c05d8f9b3a2e7cef7d5344281",
+      "upstream_source": "Extracted linear classifier weight from casia_forgery_grouped_v2.pt",
+      "license": "Project research weights (CASIA 2.0 academic research terms)",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "casia_v2_classifier_weight.npy",
+      "notes": "Pure-NumPy GAP-CAM matches PyTorch Grad-CAM with Pearson corr=1.00000, IoU@0.5=1.00000, MAE=0.0."
+    },
+    {
+      "id": "cifake_fp32",
+      "filename": "cifake_fp32.onnx",
+      "target_subdir": "onnx",
+      "role": "v1_lowres_ai_detector",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 4032895,
+      "sha256": "e6da83fe7159f718931a7e9377a6879fb90a4bdc52e5348889a20e55d7545a98",
+      "upstream_source": "Project checkpoint trained_models/cifake_aigen_best.pt (CifakeResNet32)",
+      "license": "Project research weights (CIFAKE research/educational terms)",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "cifake_fp32.onnx",
+      "notes": "Valid for native 32x32 CIFAR-style images only. Max FP32 logit diff vs PyTorch: 1.0e-06."
+    },
+    {
+      "id": "nyuad_fp32_graph",
+      "filename": "nyuad_fp32.onnx",
+      "target_subdir": "onnx",
+      "role": "tier2_generator_attribution_subprocess_graph",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 129711,
+      "sha256": "b5f355cb679a822b2a339a74681a177e318e60a089a0217129ba22b1ebc24d25",
+      "upstream_source": "https://huggingface.co/NYUAD-ComNets/NYUAD_AI-generated_images_detector",
+      "license": "Apache-2.0",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "nyuad_fp32.onnx",
+      "notes": "External-data ONNX graph paired with nyuad_fp32.data. DALL-E / SD / Real only."
+    },
+    {
+      "id": "nyuad_fp32_data",
+      "filename": "nyuad_fp32.data",
+      "target_subdir": "onnx",
+      "role": "tier2_generator_attribution_subprocess_weights",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 343203840,
+      "sha256": "9460d57415853f37b4fd1f77cac2891f6d23334fa6c7d1ee02ecb216cea4e2be",
+      "upstream_source": "https://huggingface.co/NYUAD-ComNets/NYUAD_AI-generated_images_detector",
+      "license": "Apache-2.0",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "nyuad_fp32.data",
+      "notes": "Bit-exact FP32 mmap weights (~29 MiB anon RAM in Linux isolated subprocess vs ~502 MiB protobuf copy)."
+    },
+    {
+      "id": "dima806_fp32_graph",
+      "filename": "dima806_fp32.onnx",
+      "target_subdir": "onnx",
+      "role": "tier2_video_frame_detector_subprocess_graph",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 130105,
+      "sha256": "9d7c6289074aaefa84dcf0f5d5bafe9bda8f7c795c5ad04ad8e28d9961945f3a",
+      "upstream_source": "https://huggingface.co/dima806/deepfake_vs_real_image_detection",
+      "license": "Apache-2.0",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "dima806_fp32.onnx",
+      "notes": "External-data ONNX graph paired with dima806_fp32.data. Frame-level ViT (NOT 3D VideoMAE). Capped at 6 frames. INT8 rejected (0.1793 drift)."
+    },
+    {
+      "id": "dima806_fp32_data",
+      "filename": "dima806_fp32.data",
+      "target_subdir": "onnx",
+      "role": "tier2_video_frame_detector_subprocess_weights",
+      "precision": "fp32",
+      "required": true,
+      "bytes": 343200768,
+      "sha256": "83b9ae2527f32b9fefcda7c18d3d4a5b4b83060edd2f739926faa172e2554349",
+      "upstream_source": "https://huggingface.co/dima806/deepfake_vs_real_image_detection",
+      "license": "Apache-2.0",
+      "pinned_url_env": "TRUEPIXEL_ARTIFACT_BASE_URL",
+      "release_asset_name": "dima806_fp32.data",
+      "notes": "Bit-exact FP32 mmap weights (~28.9 MiB anon RAM in Linux isolated subprocess vs ~501.7 MiB protobuf copy)."
+    }
+  ],
+  "bundled_helper_artifacts": [
+    {
+      "id": "aasist_onnx",
+      "path": "trained_models/aasist/aasist.onnx",
+      "bytes": 1615195,
+      "sha256": "130e536266b7c537f9a13029e1612a9f392fd1cc827783683b6d1c062a3db5e1",
+      "upstream_source": "https://github.com/clovaai/aasist (ASVspoof 2019 LA)",
+      "license": "MIT",
+      "required": true
+    },
+    {
+      "id": "yunet_onnx",
+      "path": "trained_models/yunet/face_detection_yunet_2023mar.onnx",
+      "bytes": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "upstream_source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+      "license": "MIT",
+      "required": true
+    }
+  ]
+}

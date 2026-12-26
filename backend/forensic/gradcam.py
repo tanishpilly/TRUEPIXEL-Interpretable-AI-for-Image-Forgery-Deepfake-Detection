@@ -3,24 +3,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Tuple
+from typing import Any, Tuple
 
 import cv2
 import numpy as np
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
 from PIL import Image
 
 
 class GradCAM:
     """Computes Grad-CAM saliency map for a target convolutional layer."""
 
-    def __init__(self, model: nn.Module, target_layer: nn.Module) -> None:
+    def __init__(self, model: Any, target_layer: Any) -> None:
         self.model = model
         self.target_layer = target_layer
-        self.activations: torch.Tensor | None = None
-        self.gradients: torch.Tensor | None = None
+        self.activations: Any = None
+        self.gradients: Any = None
         self._handles = [
             target_layer.register_forward_hook(self._save_activation),
             target_layer.register_full_backward_hook(self._save_gradient),
@@ -42,10 +39,13 @@ class GradCAM:
 
     def generate(
         self,
-        input_tensor: torch.Tensor,
+        input_tensor: Any,
         target_class: int | None = None,
-    ) -> Tuple[np.ndarray, int, torch.Tensor]:
+    ) -> Tuple[np.ndarray, int, Any]:
         """Return (cam_norm_0_1, class_idx, logits)."""
+        import torch
+        import torch.nn.functional as F
+
         self.model.zero_grad(set_to_none=True)
         inp = None
         logits = None

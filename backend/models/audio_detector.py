@@ -28,7 +28,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import torch
 from scipy import signal
 
 from backend.config import (
@@ -258,7 +257,7 @@ class AudioForensicsService:
     def __init__(self, repo_id: str = AUDIO_DEEPFAKE_REPO) -> None:
         self.repo_id = repo_id
         self.version = f"wav2vec2-deepfake-v2 ({repo_id})"
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device: Any = "cpu"
         self.extractor = None
         self.model = None
         self.fake_idx = 0
@@ -286,8 +285,9 @@ class AudioForensicsService:
             return True
         if not ENABLE_V2_LAZY_MODELS:
             self.load_error = (
-                "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0 "
-                "(1 GB container RAM protection). Upgrade backend to >=4 GB RAM to enable."
+                "Wav2Vec2 audio model is currently unavailable in this runtime "
+                "(memory-gated via TRUEPIXEL_ENABLE_V2_MODELS=0). AASIST ONNX remains available "
+                "where installed; quantized ONNX or a higher-memory runtime can enable Wav2Vec2."
             )
             self.last_status = "disabled_resource_limit"
             return False
@@ -300,8 +300,10 @@ class AudioForensicsService:
             self.last_status = "disabled_resource_limit"
             return False
         try:
+            import torch
             from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
 
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             self.last_status = "loading"
             self.extractor = AutoFeatureExtractor.from_pretrained(self.repo_id)
             model = AutoModelForAudioClassification.from_pretrained(self.repo_id)
@@ -362,6 +364,8 @@ class AudioForensicsService:
         }
 
     def _score_segment(self, seg: np.ndarray) -> float:
+        import torch
+
         inputs = self.extractor(seg, sampling_rate=TARGET_SR, return_tensors="pt", padding=True)
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
         with torch.no_grad():

@@ -5,7 +5,13 @@ import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { MultimodalCase } from '../types/forensics';
 
-export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: boolean }) {
+export function VideoForensicsPage({
+  v2LazyEnabled = true,
+  onnxSubprocessEnabled = false,
+}: {
+  v2LazyEnabled?: boolean;
+  onnxSubprocessEnabled?: boolean;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -67,9 +73,14 @@ export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
         subtitle="Samples representative frames, detects faces via OpenCV YuNet ONNX (MIT), scores frames with ViT deepfake detection (Apache-2.0), runs 3D spatiotemporal VideoMAE-Base (MIT, FF++) when enabled, and evaluates inter-frame temporal consistency. Single isolated frames never trigger a deepfake ruling."
       />
 
-      {!v2LazyEnabled && (
+      {!v2LazyEnabled && !onnxSubprocessEnabled && (
         <InlineAlert tone="warn">
-          Frame-level ViT (327 MB) and 3D VideoMAE (345 MB) weights are disabled on this 1 GB cloud container (TRUEPIXEL_ENABLE_V2_MODELS=0) to prevent OOM crashes. Video metadata, frame extraction, YuNet face detection, and temporal consistency heuristics still run live; upgrade Railway to 4 GB RAM and set TRUEPIXEL_ENABLE_V2_MODELS=1 to enable full spatial + spatiotemporal scoring.
+          Pretrained video deepfake weights (spatial frame ViT and the separate, resource-intensive 3D VideoMAE spatiotemporal model) are currently unavailable in this runtime due to memory constraints. Video metadata, frame extraction, YuNet face detection, and temporal consistency heuristics still run live.
+        </InlineAlert>
+      )}
+      {!v2LazyEnabled && onnxSubprocessEnabled && (
+        <InlineAlert tone="info">
+          Running live <strong>dima806 FP32 ONNX</strong> frame-level deepfake inference inside an isolated subprocess (capped at 6 uniformly sampled frames, zero PyTorch). 3D spatiotemporal VideoMAE remains disabled in this 1 GB runtime.
         </InlineAlert>
       )}
 
@@ -108,8 +119,11 @@ export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
                 <Film className="w-3.5 h-3.5" /> Sampling Configuration
               </div>
               <label className="block space-y-2 text-xs text-[#C8C0B5]">
-                <span className="font-mono text-[11px]">Sampled Frames: {maxFrames}</span>
-                <input type="range" min={4} max={16} value={maxFrames} onChange={(e) => setMaxFrames(+e.target.value)} className="w-full lab-range" />
+                <span className="font-mono text-[11px]">
+                  Sampled Frames: {!v2LazyEnabled && onnxSubprocessEnabled ? Math.min(maxFrames, 6) : maxFrames}
+                  {!v2LazyEnabled && onnxSubprocessEnabled && maxFrames > 6 ? ' (capped at 6 in 1 GB ONNX mode)' : ''}
+                </span>
+                <input type="range" min={4} max={!v2LazyEnabled && onnxSubprocessEnabled ? 6 : 16} value={!v2LazyEnabled && onnxSubprocessEnabled ? Math.min(maxFrames, 6) : maxFrames} onChange={(e) => setMaxFrames(+e.target.value)} className="w-full lab-range" />
               </label>
               <p className="text-[11px] text-[#8E877D] leading-relaxed">
                 Uses frame-level spatial classification (<code className="font-mono">dima806/deepfake_vs_real_image_detection</code>) + temporal consistency heuristics. Not an end-to-end 3D VideoMAE model.
@@ -147,13 +161,17 @@ export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
               ['Face Det.', r.face_detector || '—'],
               ['Frame ViT Score', result.primary_score !== null ? `${(result.primary_score * 100).toFixed(1)}%` : 'N/A'],
               ['Hist. Corr.', tc.mean_histogram_correlation ?? '—'],
-              ['Susp. Frames', `${susp.length}/${frames.length}`],
+              ['Susp. Frames', result.status === 'completed' ? `${susp.length}/${frames.length}` : 'N/A (unavailable)'],
             ].map(([k, v]) => (
               <div key={k as string} className="bg-[#171512] p-3.5">
                 <div className="text-[9px] uppercase tracking-[0.12em] text-[#7E776D]">{k}</div>
                 <div className="text-sm font-semibold text-[#F2EFE9] mt-1 truncate">{v}</div>
               </div>
             ))}
+          </div>
+
+          <div className="bg-[#151310] border border-[#2A2723] px-4 py-2.5 text-[11px] text-[#A39B90]">
+            Interpretation note: Zero suspicious frames does <strong className="text-[#F2EFE9]">not</strong> prove a video is authentic — non-face scenes, subtle edits, unseen generators, or unavailable models can all yield zero flagged frames.
           </div>
 
           {r.spatiotemporal_videomae && r.spatiotemporal_videomae.status === 'completed' && (

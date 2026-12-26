@@ -4,7 +4,13 @@ import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { MultimodalCase } from '../types/forensics';
 
-export function GeneratorAttributionPage({ v2LazyEnabled = true }: { v2LazyEnabled?: boolean }) {
+export function GeneratorAttributionPage({
+  v2LazyEnabled = true,
+  onnxSubprocessEnabled = false,
+}: {
+  v2LazyEnabled?: boolean;
+  onnxSubprocessEnabled?: boolean;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -58,9 +64,14 @@ export function GeneratorAttributionPage({ v2LazyEnabled = true }: { v2LazyEnabl
         subtitle="Investigates which AI generator family may have produced an image using NYUAD-ComNets ViT-Base (Apache-2.0), EXIF/PNG metadata, C2PA credentials, and watermark checks. Strictly separate from binary AI detection and manipulation detection."
       />
 
-      {!v2LazyEnabled && (
+      {!v2LazyEnabled && !onnxSubprocessEnabled && (
         <InlineAlert tone="warn">
-          Pretrained ViT attribution weights (327 MB) are disabled on this 1 GB cloud container (TRUEPIXEL_ENABLE_V2_MODELS=0) to prevent OOM crashes. Metadata, EXIF, C2PA signature verification, and SynthID status still execute live; upgrade backend RAM to ≥ 4 GB (or run locally) for full ViT attribution.
+          Pretrained ViT generator attribution weights are currently unavailable in this runtime due to memory constraints. Metadata, EXIF, C2PA signature verification, and SynthID status still execute live.
+        </InlineAlert>
+      )}
+      {!v2LazyEnabled && onnxSubprocessEnabled && (
+        <InlineAlert tone="info">
+          Running live <strong>NYUAD-ComNets FP32 ONNX</strong> inference inside an isolated memory-bounded subprocess (zero PyTorch in main process, 1 GB container safe). Metadata, EXIF, C2PA verification, and SynthID status run alongside neural attribution.
         </InlineAlert>
       )}
 

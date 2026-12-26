@@ -20,11 +20,18 @@ import gc
 import time
 from typing import Any
 
-import torch
+import numpy as np
 from PIL import Image, ImageOps
 
-from backend.config import ENABLE_V2_LAZY_MODELS, GEN_ATTRIBUTION_REPO, MAX_RSS_MB
+from backend.config import (
+    ENABLE_ONNX_SUBPROCESS_V2,
+    ENABLE_V2_LAZY_MODELS,
+    GEN_ATTRIBUTION_REPO,
+    MAX_RSS_MB,
+    ONNX_PROTO_DIR,
+)
 from backend.forensic.provenance import verify_synthid_availability
+from backend.models.onnx_subprocess_runner import run_onnx_isolated
 from backend.runtime_metrics import get_runtime_memory_mb, memory_pressure_exceeded
 
 SUPPORTED_GENERATOR_LABELS = {
@@ -64,8 +71,9 @@ class GeneratorAttributionDetector:
     def __init__(self, repo_id: str = GEN_ATTRIBUTION_REPO) -> None:
         self.repo_id = repo_id
         self.version = f"nyuad-vit-base-attr-v1 ({repo_id})"
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device: Any = "cpu"
         self.processor = None
+        self.onnx_fp32_path = ONNX_PROTO_DIR / "nyuad_fp32.onnx"
         self.model = None
         self.id2label: dict[int, str] = {0: "dalle", 1: "real", 2: "sd"}
         self.loaded = False
@@ -85,10 +93,17 @@ class GeneratorAttributionDetector:
     def ensure_loaded(self) -> bool:
         if self.loaded and self.model is not None and self.processor is not None:
             return True
+        if ENABLE_ONNX_SUBPROCESS_V2 and not self.onnx_fp32_path.exists():
+            self.load_error = (
+                f"FP32 ONNX generator attribution artifact missing at '{self.onnx_fp32_path}'. "
+                "Verify TRUEPIXEL_ONNX_DIR contains nyuad_fp32.onnx and nyuad_fp32.data."
+            )
+            self.last_status = "error"
+            return False
         if not ENABLE_V2_LAZY_MODELS:
             self.load_error = (
-                "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0 "
-                "(1 GB container RAM protection). Upgrade backend to >=4 GB RAM to enable."
+                "Pretrained generator attribution model is currently unavailable in this runtime "
+                "(memory-gated via TRUEPIXEL_ENABLE_V2_MODELS=0 and FP32 ONNX subprocess disabled)."
             )
             self.last_status = "disabled_resource_limit"
             return False
@@ -101,8 +116,10 @@ class GeneratorAttributionDetector:
             self.last_status = "disabled_resource_limit"
             return False
         try:
+            import torch
             from transformers import AutoImageProcessor, AutoModelForImageClassification, ViTImageProcessor
 
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             self.last_status = "loading"
             try:
                 self.processor = AutoImageProcessor.from_pretrained(self.repo_id)
@@ -128,9 +145,10 @@ class GeneratorAttributionDetector:
             return False
 
     def metadata_dict(self) -> dict[str, Any]:
+        onnx_ready = bool(ENABLE_ONNX_SUBPROCESS_V2 and self.onnx_fp32_path.exists())
         inf_status = (
             "inference_ready"
-            if self.loaded
+            if (self.loaded or onnx_ready)
             else (
                 "failed_to_load"
                 if self.last_status == "error"
@@ -142,22 +160,22 @@ class GeneratorAttributionDetector:
             "model_name": "NYUAD AI Generator Attribution (ViT-Base)",
             "task": "image_generator_attribution",
             "modality": "image",
-            "role": "generator_attribution_lazy",
-            "architecture": "ViTForImageClassification (vit-base-patch16-224-in21k)",
+            "role": "generator_attribution_onnx_subprocess" if onnx_ready else "generator_attribution_lazy",
+            "architecture": "ViTForImageClassification (FP32 ONNX isolated subprocess)" if onnx_ready else "ViTForImageClassification (vit-base-patch16-224-in21k)",
             "version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",
             "license": "Apache-2.0",
             "supported_formats": ["JPEG", "PNG", "TIFF", "BMP", "WEBP"],
             "supported_classes": list(SUPPORTED_GENERATOR_LABELS.values()) + ["Unknown / Inconclusive"],
             "unsupported_generators": UNSUPPORTED_GENERATORS,
-            "preprocessing": "AutoImageProcessor / ViTImageProcessor fallback (224x224 RGB, ViT norm)",
-            "hardware_requirements": "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
-            "memory_requirements": {"weights_mb": 327.3, "estimated_runtime_delta_mb": 520, "recommended_container_mb": 4096},
-            "model_status": "available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit",
+            "preprocessing": "224x224 RGB bilinear, ViT norm ((x/255 - 0.5)/0.5)" if onnx_ready else "AutoImageProcessor / ViTImageProcessor fallback (224x224 RGB, ViT norm)",
+            "hardware_requirements": "CPU (isolated FP32 ONNX subprocess, ~408 MB peak child RAM; weights 327.4 MB)" if onnx_ready else "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
+            "memory_requirements": {"weights_mb": 327.4, "estimated_runtime_delta_mb": 408, "recommended_container_mb": 1024} if onnx_ready else {"weights_mb": 327.3, "estimated_runtime_delta_mb": 520, "recommended_container_mb": 4096},
+            "model_status": "available_onnx_subprocess" if onnx_ready else ("missing_artifact" if ENABLE_ONNX_SUBPROCESS_V2 else ("available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit")),
             "runtime_status": inf_status,
             "process_rss_mb": get_runtime_memory_mb(),
             "loaded": self.loaded,
-            "inference_ready": bool(self.loaded and self.model is not None),
+            "inference_ready": bool((self.loaded and self.model is not None) or onnx_ready),
             "inference_status": inf_status,
             "error": self.load_error,
             "limitations": [
@@ -234,7 +252,33 @@ class GeneratorAttributionDetector:
             "note": synthid["detail"],
         })
 
-        # 3. Real pretrained model inference (never fabricated)
+        # 3a. Optional isolated FP32 ONNX subprocess path (zero PyTorch in parent, zero INT8 drift!)
+        if ENABLE_ONNX_SUBPROCESS_V2 and self.onnx_fp32_path.exists():
+            t0 = time.perf_counter()
+            rgb = ImageOps.exif_transpose(pil_img).convert("RGB").resize((224, 224), Image.BILINEAR)
+            arr = ((np.asarray(rgb, dtype=np.float32) / 255.0) - 0.5) / 0.5
+            x_np = arr.transpose(2, 0, 1)[None, ...].astype(np.float32)
+            try:
+                sub = run_onnx_isolated(self.onnx_fp32_path, x_np, timeout_sec=90, max_mem_mb=700)
+                logits = np.asarray(sub["outputs"][0], dtype=np.float64)
+                logits = logits - np.max(logits)
+                e = np.exp(logits)
+                probs = (e / np.sum(e)).tolist()
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                return self._build_attribution_response(
+                    probs, meta_hints, provenance, synthid, evidence, elapsed_ms,
+                    runtime_mode="onnx_fp32_isolated_subprocess",
+                    subprocess_telemetry={
+                        "child_rss_mb": sub.get("child_rss_mb"),
+                        "child_peak_rss_mb": sub.get("child_peak_rss_mb"),
+                        "worker_ms": sub.get("elapsed_ms"),
+                        "torch_imported_child": sub.get("torch_imported"),
+                    },
+                )
+            except Exception as exc:
+                evidence.append({"source": "ONNX Subprocess", "finding": f"Isolated FP32 ONNX failed: {exc}", "note": "No score fabricated."})
+
+        # 3b. Real pretrained PyTorch model inference (never fabricated)
         if not self.ensure_loaded():
             return {
                 "status": "unavailable",
@@ -256,6 +300,8 @@ class GeneratorAttributionDetector:
                 "inference_ms": 0.0,
             }
 
+        import torch
+
         t0 = time.perf_counter()
         rgb = ImageOps.exif_transpose(pil_img).convert("RGB")
         inputs = self.processor(images=rgb, return_tensors="pt")
@@ -265,7 +311,23 @@ class GeneratorAttributionDetector:
             probs = torch.softmax(outputs.logits[0], dim=0).cpu().tolist()
         del inputs, outputs
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        gc.collect()
+        return self._build_attribution_response(
+            probs, meta_hints, provenance, synthid, evidence, elapsed_ms,
+            runtime_mode="pytorch_in_process",
+        )
 
+    def _build_attribution_response(
+        self,
+        probs: list[float],
+        meta_hints: list[str],
+        provenance: dict[str, Any],
+        synthid: dict[str, Any],
+        evidence: list[dict[str, str]],
+        elapsed_ms: float,
+        runtime_mode: str,
+        subprocess_telemetry: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         ranked = []
         for idx, p in enumerate(probs):
             raw_cls = self.id2label.get(idx, f"class_{idx}")
@@ -277,7 +339,6 @@ class GeneratorAttributionDetector:
         ranked.sort(key=lambda r: r["probability"], reverse=True)
         top = ranked[0]
 
-        # Check for conflicting unsupported metadata hint (e.g., FLUX/Imagen/Midjourney)
         unsupported_hint = any(
             h in ("Midjourney", "Google Imagen", "FLUX", "Adobe Firefly")
             for h in meta_hints
@@ -307,9 +368,10 @@ class GeneratorAttributionDetector:
                 "can be misclassified into one of these three classes."
             )
 
-        gc.collect()
         return {
             "status": "completed",
+            "runtime_mode": runtime_mode,
+            "subprocess_telemetry": subprocess_telemetry,
             "model_name": "NYUAD AI Generator Attribution (ViT-Base)",
             "model_version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",

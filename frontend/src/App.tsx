@@ -151,6 +151,7 @@ export default function App() {
   const commforReady = Boolean(modelsStatus?.commfor_ai_detector?.loaded);
   const casiaReady = Boolean(modelsStatus?.forgery_detector?.loaded);
   const v2LazyEnabled = healthInfo?.v2_lazy_models_enabled !== false;
+  const onnxSubprocessEnabled = Boolean(healthInfo?.onnx_subprocess_v2_enabled);
 
   const renderSidebarContent = () => (
     <>
@@ -198,8 +199,8 @@ export default function App() {
               />
               API {connStatus === 'online' ? 'ONLINE' : connStatus === 'connecting' ? 'SYNC' : 'OFFLINE'}
             </span>
-            <span className={v2LazyEnabled ? 'text-[#9CC7A8]' : 'text-[#E0BC7A]'}>
-              {connStatus === 'online' ? (v2LazyEnabled ? 'V2 FULL' : 'V2 1GB-SAFE') : '—'}
+            <span className={v2LazyEnabled || onnxSubprocessEnabled ? 'text-[#9CC7A8]' : 'text-[#E0BC7A]'}>
+              {connStatus === 'online' ? (v2LazyEnabled ? 'V2 FULL' : onnxSubprocessEnabled ? 'ONNX FP32' : 'V2 1GB-SAFE') : '—'}
             </span>
           </div>
           <div className="flex items-center justify-between">
@@ -397,8 +398,8 @@ export default function App() {
                 onNavigate={setPage}
               />
             )}
-            {page === 'attribution' && <GeneratorAttributionPage v2LazyEnabled={v2LazyEnabled} />}
-            {page === 'video' && <VideoForensicsPage v2LazyEnabled={v2LazyEnabled} />}
+            {page === 'attribution' && <GeneratorAttributionPage v2LazyEnabled={v2LazyEnabled} onnxSubprocessEnabled={onnxSubprocessEnabled} />}
+            {page === 'video' && <VideoForensicsPage v2LazyEnabled={v2LazyEnabled} onnxSubprocessEnabled={onnxSubprocessEnabled} />}
             {page === 'audio' && <AudioForensicsPage v2LazyEnabled={v2LazyEnabled} />}
             {page === 'pixeldna' && <PixelDnaPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'xray' && <ForensicXRayPage investigation={activeInv} onNavigate={setPage} />}

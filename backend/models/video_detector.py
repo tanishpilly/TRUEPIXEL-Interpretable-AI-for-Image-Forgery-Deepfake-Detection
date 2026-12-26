@@ -29,19 +29,21 @@ from typing import Any
 
 import cv2
 import numpy as np
-import torch
 from PIL import Image
 
 from backend.config import (
     ALLOWED_VIDEO_EXTENSIONS,
+    ENABLE_ONNX_SUBPROCESS_V2,
     ENABLE_V2_LAZY_MODELS,
     ENABLE_VIDEO_SPATIOTEMPORAL,
     MAX_RSS_MB,
+    ONNX_PROTO_DIR,
     RUNTIME_DIR,
     VIDEO_DEEPFAKE_REPO,
     VIDEO_SPATIOTEMPORAL_REPO,
     YUNET_MODEL_PATH,
 )
+from backend.models.onnx_subprocess_runner import run_onnx_isolated
 from backend.runtime_metrics import get_runtime_memory_mb, memory_pressure_exceeded
 
 
@@ -58,7 +60,9 @@ class VideoForensicsService:
     def __init__(self, repo_id: str = VIDEO_DEEPFAKE_REPO) -> None:
         self.repo_id = repo_id
         self.version = f"vit-deepfake-frame-v1 ({repo_id})"
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device: Any = "cpu"
+        self.onnx_fp32_path = ONNX_PROTO_DIR / "dima806_fp32.onnx"
+        self.onnx_subprocess_enabled = bool(ENABLE_ONNX_SUBPROCESS_V2 and self.onnx_fp32_path.exists())
         self.processor = None
         self.model = None
         self.fake_idx = 1
@@ -129,10 +133,12 @@ class VideoForensicsService:
             self.videomae_status = "disabled_resource_limit"
             return False
         try:
+            import torch
             from huggingface_hub import hf_hub_download
             from safetensors.torch import load_file
             from transformers import VideoMAEConfig, VideoMAEForVideoClassification, VideoMAEImageProcessor
 
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             self.videomae_status = "loading"
             cfg = VideoMAEConfig.from_pretrained(self.videomae_repo)
             weights_path = hf_hub_download(self.videomae_repo, "model.safetensors")
@@ -170,10 +176,17 @@ class VideoForensicsService:
     def ensure_loaded(self) -> bool:
         if self.loaded and self.model is not None and self.processor is not None:
             return True
+        if ENABLE_ONNX_SUBPROCESS_V2 and not self.onnx_fp32_path.exists():
+            self.load_error = (
+                f"FP32 ONNX video deepfake artifact missing at '{self.onnx_fp32_path}'. "
+                "Verify TRUEPIXEL_ONNX_DIR contains dima806_fp32.onnx and dima806_fp32.data."
+            )
+            self.last_status = "error"
+            return False
         if not ENABLE_V2_LAZY_MODELS:
             self.load_error = (
-                "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0 "
-                "(1 GB container RAM protection). Upgrade backend to >=4 GB RAM to enable."
+                "Pretrained video deepfake model is currently unavailable in this runtime "
+                "(memory-gated via TRUEPIXEL_ENABLE_V2_MODELS=0 and FP32 ONNX subprocess disabled)."
             )
             self.last_status = "disabled_resource_limit"
             return False
@@ -186,8 +199,10 @@ class VideoForensicsService:
             self.last_status = "disabled_resource_limit"
             return False
         try:
+            import torch
             from transformers import AutoImageProcessor, AutoModelForImageClassification
 
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             self.last_status = "loading"
             # dima806 stores weights inside checkpoint-3571 (safetensors) or root
             loaded_sub = None
@@ -224,7 +239,7 @@ class VideoForensicsService:
     def metadata_dict(self) -> dict[str, Any]:
         inf_status = (
             "inference_ready"
-            if self.loaded
+            if (self.loaded or self.onnx_subprocess_enabled)
             else (
                 "failed_to_load"
                 if self.last_status == "error"
@@ -236,20 +251,20 @@ class VideoForensicsService:
             "model_name": "ViT Frame-Level Deepfake Detector + Temporal Analyzer",
             "task": "video_deepfake_detection",
             "modality": "video",
-            "role": "video_frame_classifier_lazy",
-            "architecture": "ViTForImageClassification + OpenCV Haar Face Crop + Temporal Heuristics (NOT 3D VideoMAE)",
+            "role": "video_frame_classifier_onnx_subprocess" if self.onnx_subprocess_enabled else "video_frame_classifier_lazy",
+            "architecture": "ViTForImageClassification (FP32 ONNX isolated subprocess) + YuNet/Haar Face Crop + Temporal Heuristics (NOT 3D VideoMAE)" if self.onnx_subprocess_enabled else "ViTForImageClassification + OpenCV Haar Face Crop + Temporal Heuristics (NOT 3D VideoMAE)",
             "version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",
             "license": "Apache-2.0",
             "supported_formats": sorted(e.lstrip(".").upper() for e in ALLOWED_VIDEO_EXTENSIONS),
-            "preprocessing": "Uniform frame sampling (up to 16 frames), optional face crop (+25% margin), ViT 224x224 RGB",
-            "hardware_requirements": "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
-            "memory_requirements": {"weights_mb": 327.3, "estimated_runtime_delta_mb": 560, "recommended_container_mb": 4096},
-            "model_status": "available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit",
+            "preprocessing": "Uniform frame sampling (up to 6 frames in isolated FP32 ONNX subprocess), optional face crop (+25% margin), ViT 224x224 RGB" if self.onnx_subprocess_enabled else "Uniform frame sampling (up to 16 frames), optional face crop (+25% margin), ViT 224x224 RGB",
+            "hardware_requirements": "CPU (isolated FP32 ONNX subprocess, ~411 MB peak child RAM; weights 327.4 MB)" if self.onnx_subprocess_enabled else "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
+            "memory_requirements": {"weights_mb": 327.4, "estimated_runtime_delta_mb": 411, "recommended_container_mb": 1024} if self.onnx_subprocess_enabled else {"weights_mb": 327.3, "estimated_runtime_delta_mb": 560, "recommended_container_mb": 4096},
+            "model_status": "available_onnx_subprocess" if self.onnx_subprocess_enabled else ("missing_artifact" if ENABLE_ONNX_SUBPROCESS_V2 else ("available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit")),
             "runtime_status": inf_status,
             "process_rss_mb": get_runtime_memory_mb(),
             "loaded": self.loaded,
-            "inference_ready": bool(self.loaded and self.model is not None),
+            "inference_ready": bool((self.loaded and self.model is not None) or self.onnx_subprocess_enabled),
             "inference_status": inf_status,
             "spatiotemporal_architecture": False,
             "error": self.load_error,
@@ -262,6 +277,8 @@ class VideoForensicsService:
         }
 
     def _predict_frame_rgb(self, rgb_img: Image.Image) -> tuple[float, str]:
+        import torch
+
         inputs = self.processor(images=rgb_img, return_tensors="pt")
         inputs = {k: v.to(self.device) for k, v in inputs.items()}
         with torch.no_grad():
@@ -306,6 +323,8 @@ class VideoForensicsService:
         if not self.ensure_videomae_loaded():
             return None
         try:
+            import torch
+
             # Uniformly sample or pad to exactly 16 frames
             n = len(bgr_frames)
             if n == 0:
@@ -371,6 +390,10 @@ class VideoForensicsService:
     ) -> dict[str, Any]:
         """Extract metadata, sample representative frames, score with ViT + temporal analysis."""
         t0 = time.perf_counter()
+        use_onnx_sub = bool(self.onnx_subprocess_enabled and self.onnx_fp32_path.exists())
+        if use_onnx_sub:
+            # Cap at 6 frames inside the isolated FP32 ONNX subprocess (benchmarked at ~603 MB combined peak)
+            max_frames = min(max_frames, 6)
         out_dir.mkdir(parents=True, exist_ok=True)
         frames_dir = out_dir / "frames"
         frames_dir.mkdir(parents=True, exist_ok=True)
@@ -431,7 +454,10 @@ class VideoForensicsService:
         prev_gray: np.ndarray | None = None
         prev_hist: np.ndarray | None = None
 
-        model_ready = self.ensure_loaded()
+        model_ready = False if use_onnx_sub else self.ensure_loaded()
+        runtime_mode = "unavailable"
+        subprocess_telemetry: dict[str, Any] | None = None
+        onnx_batch_tensors: list[np.ndarray] = []
         frame_results: list[dict[str, Any]] = []
         fake_scores: list[float] = []
         faces_detected_count = 0
@@ -467,10 +493,16 @@ class VideoForensicsService:
             fake_prob = None
             frame_label = None
             analysis_target = "face_crop" if has_face else "full_frame"
-            if model_ready:
+            if use_onnx_sub:
+                rgb_target = face_img if has_face else Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                resized = rgb_target.convert("RGB").resize((224, 224), Image.BILINEAR)
+                arr = ((np.asarray(resized, dtype=np.float32) / 255.0) - 0.5) / 0.5
+                onnx_batch_tensors.append(arr.transpose(2, 0, 1).astype(np.float32))
+            elif model_ready:
                 rgb_target = face_img if has_face else Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
                 fake_prob, frame_label = self._predict_frame_rgb(rgb_target)
                 fake_scores.append(fake_prob)
+                runtime_mode = "pytorch_in_process"
 
             frame_conf = None
             if fake_prob is not None:
@@ -492,6 +524,41 @@ class VideoForensicsService:
                 "luminance_delta": lum_delta,
                 "histogram_correlation": hist_corr,
             })
+
+        if use_onnx_sub and onnx_batch_tensors:
+            batch = np.stack(onnx_batch_tensors, axis=0).astype(np.float32)
+            try:
+                sub = run_onnx_isolated(self.onnx_fp32_path, batch, timeout_sec=120, max_mem_mb=700)
+                logits_list = sub["outputs"]
+                if len(logits_list) == len(frame_results):
+                    for fr, raw_logits in zip(frame_results, logits_list):
+                        lg = np.asarray(raw_logits, dtype=np.float64)
+                        lg = lg - np.max(lg)
+                        ex = np.exp(lg)
+                        probs = ex / np.sum(ex)
+                        fp = float(probs[self.fake_idx]) if self.fake_idx < len(probs) else 0.0
+                        dist = abs(fp - 0.5)
+                        fr["deepfake_score"] = round(fp, 4)
+                        fr["confidence_label"] = "high" if dist >= 0.30 else ("moderate" if dist >= 0.15 else "low")
+                        fr["predicted_label"] = "fake" if fp >= 0.5 else "real"
+                        fr["suspicious"] = bool(fp >= 0.65)
+                        fake_scores.append(fp)
+                    model_ready = True
+                    runtime_mode = "onnx_fp32_isolated_subprocess"
+                    subprocess_telemetry = {
+                        "child_rss_mb": sub.get("child_rss_mb"),
+                        "child_peak_rss_mb": sub.get("child_peak_rss_mb"),
+                        "worker_ms": sub.get("elapsed_ms"),
+                        "torch_imported_child": sub.get("torch_imported"),
+                        "frames_scored": len(onnx_batch_tensors),
+                    }
+                    self.load_error = None
+                else:
+                    self.load_error = f"Isolated ONNX worker returned {len(logits_list)} outputs for {len(frame_results)} frames."
+            except Exception as exc:
+                self.load_error = f"Isolated FP32 ONNX video worker failed: {exc}"
+                model_ready = False
+                runtime_mode = "unavailable"
 
         # Aggregate temporal consistency metrics
         mean_lum_delta = round(float(np.mean(lum_deltas)), 4) if lum_deltas else None
@@ -590,6 +657,8 @@ class VideoForensicsService:
         gc.collect()
         return {
             "status": "completed" if model_ready else "partial_model_unavailable",
+            "runtime_mode": runtime_mode,
+            "subprocess_telemetry": subprocess_telemetry,
             "model_name": "ViT Frame-Level Deepfake Detector + VideoMAE 3D Spatiotemporal + YuNet Face",
             "model_version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",

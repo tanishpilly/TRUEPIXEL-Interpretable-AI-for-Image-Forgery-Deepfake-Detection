@@ -79,6 +79,10 @@ AUDIO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_AUDIO_DF_REPO", "MelodyMachine/Deepfa
 AASIST_ONNX_PATH = TRAINED_MODELS_DIR / "aasist" / "aasist.onnx"
 ENABLE_AASIST_ONNX = os.getenv("TRUEPIXEL_ENABLE_AASIST_ONNX", "1").strip().lower() not in ("0", "false", "no")
 YUNET_MODEL_PATH = TRAINED_MODELS_DIR / "yunet" / "face_detection_yunet_2023mar.onnx"
+# Zero-PyTorch ONNX prototype toggles (default OFF to keep current production behavior untouched)
+USE_ONNX_V1 = os.getenv("TRUEPIXEL_USE_ONNX_V1", "0").strip().lower() in ("1", "true", "yes")
+ENABLE_ONNX_SUBPROCESS_V2 = os.getenv("TRUEPIXEL_ENABLE_ONNX_SUBPROCESS_V2", "0").strip().lower() in ("1", "true", "yes")
+ONNX_PROTO_DIR = Path(os.getenv("TRUEPIXEL_ONNX_DIR", str(PROJECT_ROOT / "runtime" / "onnx_proto"))).resolve()
 # Allow lazy HF download/loading in local/GPU envs; set "0" on constrained 1 GB containers if desired
 ENABLE_V2_LAZY_MODELS = os.getenv("TRUEPIXEL_ENABLE_V2_MODELS", "1").strip().lower() not in ("0", "false", "no")
 # Max simultaneously cached lazy V2 models in RAM (1 keeps 4 GB cloud containers super safe; 0 = unlimited)

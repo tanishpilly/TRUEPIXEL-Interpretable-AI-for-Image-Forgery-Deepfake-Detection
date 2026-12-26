@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
 from pathlib import Path
 
+# Prevent OpenCV 5.x from loading ~139 MB GPU OpenCL runtime DLL on CPU-only hosts
+os.environ.setdefault("OPENCV_OPENCL_RUNTIME", "disabled")
 import cv2
-import torch
+try:
+    cv2.ocl.setUseOpenCL(False)
+except Exception:
+    pass
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -25,6 +31,7 @@ from backend.config import (
     CIFAKE_INSPECTION_PATH,
     CORS_ORIGINS,
     DATASET_REPORT_PATH,
+    ENABLE_ONNX_SUBPROCESS_V2,
     ENABLE_V2_LAZY_MODELS,
     GENERATED_REPORTS_DIR,
     MAX_ACTIVE_V2_MODELS,
@@ -35,6 +42,7 @@ from backend.config import (
     RUNTIME_DIR,
     SAMPLES_DIR,
     UPLOADS_DIR,
+    USE_ONNX_V1,
 )
 from backend.database.db import get_db, init_db
 from backend.database.models import Investigation, MultimodalInvestigation
@@ -45,10 +53,7 @@ from backend.forensic.image_io import (
 )
 from backend.forensic.pixel_dna import run_full_pixel_dna
 from backend.forensic.sandbox import apply_sandbox_manipulation
-from backend.models.ai_generated_detector import AIGeneratedDetector
 from backend.models.audio_detector import AudioForensicsService
-from backend.models.commfor_ai_detector import CommForAIDetector
-from backend.models.forgery_detector import ForgeryDetector
 from backend.models.generator_attribution import GeneratorAttributionDetector
 from backend.models.model_registry import build_model_registry
 from backend.models.video_detector import VideoForensicsService
@@ -98,11 +103,14 @@ app.mount("/media/samples", StaticFiles(directory=str(SAMPLES_DIR)), name="media
 app.mount("/media", StaticFiles(directory=str(RUNTIME_DIR)), name="media")
 
 # Cap CPU thread pools to avoid memory/arena bloat inside constrained containers
-try:
-    torch.set_num_threads(1)
-    torch.set_num_interop_threads(1)
-except RuntimeError:
-    pass
+if not USE_ONNX_V1:
+    try:
+        import torch
+
+        torch.set_num_threads(1)
+        torch.set_num_interop_threads(1)
+    except Exception:
+        pass
 try:
     cv2.setNumThreads(1)
 except Exception:
@@ -119,9 +127,24 @@ def _run_serialized(fn, *args, **kwargs):
 
 # Initialize DB & model singletons (V2 multimodal models are lazy-loaded to protect 1 GB RAM containers)
 init_db()
-forgery_detector = ForgeryDetector()
-ai_gen_detector = AIGeneratedDetector()
-commfor_detector = CommForAIDetector()
+if USE_ONNX_V1:
+    from backend.models.onnx_v1_detectors import (
+        CifakeOnnxDetector,
+        CommForOnnxDetector,
+        ForgeryOnnxDetector,
+    )
+
+    forgery_detector = ForgeryOnnxDetector()
+    ai_gen_detector = CifakeOnnxDetector()
+    commfor_detector = CommForOnnxDetector()
+else:
+    from backend.models.ai_generated_detector import AIGeneratedDetector
+    from backend.models.commfor_ai_detector import CommForAIDetector
+    from backend.models.forgery_detector import ForgeryDetector
+
+    forgery_detector = ForgeryDetector()
+    ai_gen_detector = AIGeneratedDetector()
+    commfor_detector = CommForAIDetector()
 gen_attr_detector = GeneratorAttributionDetector()
 video_detector = VideoForensicsService()
 audio_detector = AudioForensicsService()
@@ -149,6 +172,11 @@ def health(db: Session = Depends(get_db)):
         "ai_generated_model_loaded": ai_gen_detector.loaded,
         "commfor_model_loaded": commfor_detector.loaded,
         "v2_lazy_models_enabled": bool(ENABLE_V2_LAZY_MODELS),
+        "onnx_v1_mode": bool(USE_ONNX_V1),
+        "onnx_subprocess_v2_enabled": bool(
+            ENABLE_ONNX_SUBPROCESS_V2
+            and (gen_attr_detector.onnx_fp32_path.exists() or video_detector.onnx_subprocess_enabled)
+        ),
         "v2_models_loaded": {
             "generator_attribution": bool(gen_attr_detector.loaded),
             "video_deepfake_detector": bool(video_detector.loaded),

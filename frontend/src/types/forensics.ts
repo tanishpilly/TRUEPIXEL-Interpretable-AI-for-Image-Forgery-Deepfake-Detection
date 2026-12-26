@@ -272,6 +272,7 @@ export interface RuntimeTelemetry {
   headroom_mb: number | null;
   recommended_v2_cloud_ram_mb: number;
   v2_lazy_models_enabled: boolean;
+  onnx_subprocess_v2_enabled?: boolean;
 }
 
 export type PageId =

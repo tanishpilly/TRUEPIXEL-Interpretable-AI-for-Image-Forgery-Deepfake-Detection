@@ -12,7 +12,7 @@ import gc
 import json
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PIL import Image
 from sqlalchemy.orm import Session
@@ -38,10 +38,12 @@ from backend.forensic.image_io import (
 )
 from backend.forensic.localization import build_candidate_localization
 from backend.forensic.pixel_dna import run_full_pixel_dna
-from backend.models.ai_generated_detector import AIGeneratedDetector
-from backend.models.commfor_ai_detector import CommForAIDetector
-from backend.models.forgery_detector import ForgeryDetector
 from backend.services.report_pdf import generate_investigation_pdf
+
+if TYPE_CHECKING:
+    from backend.models.ai_generated_detector import AIGeneratedDetector
+    from backend.models.commfor_ai_detector import CommForAIDetector
+    from backend.models.forgery_detector import ForgeryDetector
 
 
 def _to_rel(path: Path | str | None) -> str | None:
