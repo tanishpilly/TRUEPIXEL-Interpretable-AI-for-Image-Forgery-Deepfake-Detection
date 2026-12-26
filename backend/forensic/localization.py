@@ -92,6 +92,17 @@ def build_candidate_localization(dna_results: list[dict[str, Any]], max_regions:
             "No licensed supervised pixel-level manipulation segmentation network (e.g., TruFor/MVSS-Net) "
             "is loaded in this environment. Regions below aggregate heuristic PixelDNA signals only."
         ),
+        "confidence_note": (
+            "Region scores combine heuristic signal intensities and cross-signal spatial overlap; "
+            "they are investigative pointers, NOT calibrated pixel-level forgery probabilities."
+        ),
+        "heuristic_signals_used": list(weights.keys()),
+        "yolo_role": "optional_not_for_ai_detection (YOLO detects objects/faces only, never manipulation)",
+        "supervised_segmentation_candidates": [
+            {"name": "TruFor", "status": "not_integrated", "reason": "Requires GPU/license review and CASIA 2.0 mask benchmarking"},
+            {"name": "MVSS-Net", "status": "not_integrated", "reason": "Requires weight verification and held-out mask evaluation"},
+            {"name": "CAT-Net v2", "status": "not_integrated", "reason": "JPEG DCT stream; requires dedicated weight integration"},
+        ],
         "region_count": len(top),
         "regions": top,
     }

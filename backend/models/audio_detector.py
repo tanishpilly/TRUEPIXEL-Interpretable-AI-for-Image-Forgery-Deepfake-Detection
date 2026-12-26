@@ -35,8 +35,10 @@ from backend.config import (
     ALLOWED_AUDIO_EXTENSIONS,
     AUDIO_DEEPFAKE_REPO,
     ENABLE_V2_LAZY_MODELS,
+    MAX_RSS_MB,
     RUNTIME_DIR,
 )
+from backend.runtime_metrics import get_runtime_memory_mb, memory_pressure_exceeded
 
 try:
     import soundfile as sf
@@ -263,12 +265,33 @@ class AudioForensicsService:
         self.load_error: str | None = None
         self.last_status = "unloaded_lazy"
 
+    def unload(self) -> bool:
+        """Release cached weights from RAM to reclaim memory on constrained hosts."""
+        was_loaded = self.loaded or self.model is not None
+        self.model = None
+        self.extractor = None
+        self.loaded = False
+        self.last_status = "disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"
+        gc.collect()
+        return was_loaded
+
     def ensure_loaded(self) -> bool:
         if self.loaded and self.model is not None and self.extractor is not None:
             return True
         if not ENABLE_V2_LAZY_MODELS:
-            self.load_error = "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0."
-            self.last_status = "disabled"
+            self.load_error = (
+                "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0 "
+                "(1 GB container RAM protection). Upgrade backend to >=4 GB RAM to enable."
+            )
+            self.last_status = "disabled_resource_limit"
+            return False
+        over, rss = memory_pressure_exceeded(MAX_RSS_MB, head_room_mb=500)
+        if over:
+            self.load_error = (
+                f"Skipped loading '{self.repo_id}' to avoid OOM: current RSS {rss} MiB "
+                f"exceeds safe headroom under TRUEPIXEL_MAX_RSS_MB={MAX_RSS_MB}."
+            )
+            self.last_status = "disabled_resource_limit"
             return False
         try:
             from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
@@ -294,6 +317,15 @@ class AudioForensicsService:
             return False
 
     def metadata_dict(self) -> dict[str, Any]:
+        inf_status = (
+            "inference_ready"
+            if self.loaded
+            else (
+                "failed_to_load"
+                if self.last_status == "error"
+                else ("disabled_resource_limit" if not ENABLE_V2_LAZY_MODELS else self.last_status)
+            )
+        )
         return {
             "id": "audio_deepfake_detector",
             "model_name": "Wav2Vec2 Synthetic Speech Detector V2",
@@ -306,14 +338,20 @@ class AudioForensicsService:
             "license": "Apache-2.0",
             "supported_formats": sorted(e.lstrip(".").upper() for e in ALLOWED_AUDIO_EXTENSIONS),
             "preprocessing": "Decode -> mono -> resample 16 kHz float32 -> sliding 4s windows (2s hop)",
-            "hardware_requirements": "CPU (~1.4 GB peak RAM with lazy load) or CUDA GPU; weights 360.8 MB",
+            "hardware_requirements": "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 360.8 MB",
+            "memory_requirements": {"weights_mb": 360.8, "estimated_runtime_delta_mb": 620, "recommended_container_mb": 4096},
+            "model_status": "available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit",
+            "runtime_status": inf_status,
+            "process_rss_mb": get_runtime_memory_mb(),
             "loaded": self.loaded,
-            "inference_status": self.last_status if self.loaded else ("disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"),
+            "inference_ready": bool(self.loaded and self.model is not None),
+            "inference_status": inf_status,
             "error": self.load_error,
             "limitations": [
                 "Detects acoustic artifacts typical of synthetic speech — NOT speech-to-text (Whisper is never used as authenticity evidence).",
-                "Very short (<1s), silent, heavily compressed, or music-only clips yield INCONCLUSIVE.",
+                "Very short (<0.8s), silent, heavily compressed, or music-only clips yield INCONCLUSIVE.",
                 "Modern zero-shot voice cloners and telephony/codec degradation can shift scores substantially.",
+                "Evaluated alternative families (AASIST / RawNet2) are not bundled; Wav2Vec2-V2 is the sole active Apache-2.0 checkpoint.",
             ],
         }
 

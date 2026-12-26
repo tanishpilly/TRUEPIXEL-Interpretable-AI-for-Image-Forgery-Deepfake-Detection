@@ -5,7 +5,7 @@ import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { MultimodalCase } from '../types/forensics';
 
-export function AudioForensicsPage() {
+export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -64,6 +64,12 @@ export function AudioForensicsPage() {
         title="Audio Forensics"
         subtitle="Uses Wav2Vec2 acoustic anti-spoofing (MelodyMachine/Deepfake-audio-detection-V2, Apache-2.0) across sliding 4-second windows with waveform and spectrogram analysis. Never uses Whisper/ASR transcripts as authenticity evidence."
       />
+
+      {!v2LazyEnabled && (
+        <InlineAlert tone="warn">
+          Wav2Vec2 anti-spoofing weights (361 MB) are disabled on this 1 GB cloud container (TRUEPIXEL_ENABLE_V2_MODELS=0) to prevent OOM crashes. Audio decoding, acoustic metrics, waveform, spectrogram, and PDF export still run live; upgrade backend RAM to ≥ 4 GB (or run locally) for full synthetic-speech scoring.
+        </InlineAlert>
+      )}
 
       <input
         ref={inputRef}

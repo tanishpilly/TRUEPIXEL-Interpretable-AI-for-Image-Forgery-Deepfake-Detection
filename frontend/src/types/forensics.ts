@@ -251,10 +251,27 @@ export interface RegistryModel {
   supported_formats: string[];
   preprocessing: string;
   hardware_requirements: string;
+  memory_requirements?: {
+    weights_mb: number | null;
+    estimated_runtime_delta_mb: number | null;
+    recommended_container_mb: number | null;
+  };
+  model_status?: string;
+  runtime_status?: string;
   loaded: boolean;
+  inference_ready?: boolean;
   inference_status: string;
+  spatiotemporal_architecture?: boolean;
   error: string | null;
   limitations: string[];
+}
+
+export interface RuntimeTelemetry {
+  process_rss_mb: number | null;
+  container_limit_mb: number | null;
+  headroom_mb: number | null;
+  recommended_v2_cloud_ram_mb: number;
+  v2_lazy_models_enabled: boolean;
 }
 
 export type PageId =

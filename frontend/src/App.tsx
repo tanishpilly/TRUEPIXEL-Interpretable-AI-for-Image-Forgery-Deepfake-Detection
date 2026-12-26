@@ -74,28 +74,41 @@ export default function App() {
   const [samples, setSamples] = useState<DemoSample[]>([]);
   const [history, setHistory] = useState<HistorySummary[]>([]);
   const [activeInv, setActiveInv] = useState<Investigation | null>(null);
+  const [connStatus, setConnStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
+  const [healthInfo, setHealthInfo] = useState<any>(null);
   const [backendErr, setBackendErr] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
-  const loadSystemState = async () => {
+  const loadSystemState = async (retryOnBlip = true) => {
     if (IS_BACKEND_UNCONFIGURED_PROD) {
+      setConnStatus('offline');
       setBackendErr(
         'TRUEPIXEL ML backend is not connected yet. Deploy the FastAPI Docker backend (Render / Railway / HF Spaces) and set VITE_API_BASE_URL in Vercel Environment Variables, then redeploy.'
       );
       return;
     }
+    setConnStatus('connecting');
     try {
-      setBackendErr(null);
-      const [m, d, h, s] = await Promise.all([
+      const [hInfo, m, d, h, s] = await Promise.all([
+        api.health(),
         api.modelsStatus(),
         api.datasetsStatus(),
         api.history(),
         api.samples(),
       ]);
+      setHealthInfo(hInfo);
       setModelsStatus(m);
       setDatasetsStatus(d);
       setHistory(h.items || []);
       setSamples(s.samples || []);
+      setBackendErr(null);
+      setConnStatus('online');
     } catch (e: any) {
+      if (retryOnBlip) {
+        await new Promise((r) => setTimeout(r, 2200));
+        return loadSystemState(false);
+      }
+      setConnStatus('offline');
       setBackendErr(e.message || 'Unable to reach the TRUEPIXEL FastAPI backend.');
     }
   };
@@ -113,28 +126,31 @@ export default function App() {
 
   const handleOpenInvestigation = async (id: string) => {
     try {
+      setActionErr(null);
       const inv = await api.getInvestigation(id);
       setActiveInv(inv);
       setPage('scanner');
       setMobileNavOpen(false);
     } catch (e: any) {
-      setBackendErr(e.message);
+      setActionErr(e.message || 'Unable to load investigation.');
     }
   };
 
   const handleDeleteInvestigation = async (id: string) => {
     try {
+      setActionErr(null);
       await api.deleteInvestigation(id);
       if (activeInv?.id === id) setActiveInv(null);
       const h = await api.history();
       setHistory(h.items || []);
     } catch (e: any) {
-      setBackendErr(e.message);
+      setActionErr(e.message || 'Unable to delete investigation.');
     }
   };
 
   const commforReady = Boolean(modelsStatus?.commfor_ai_detector?.loaded);
   const casiaReady = Boolean(modelsStatus?.forgery_detector?.loaded);
+  const v2LazyEnabled = healthInfo?.v2_lazy_models_enabled !== false;
 
   const renderSidebarContent = () => (
     <>
@@ -167,25 +183,44 @@ export default function App() {
           </button>
         </div>
 
-        {/* Quiet live detector status line */}
-        <div className="mt-4 pt-3 border-t border-[#221F1B] flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.1em]">
-          <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                commforReady ? 'bg-[#73A584] animate-pulse-subtle' : 'bg-[#C48F3F]'
-              }`}
-            />
-            CF384 {commforReady ? 'ON' : 'WAIT'}
-          </span>
-          <span className="text-[#3C3731]">/</span>
-          <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                casiaReady ? 'bg-[#73A584] animate-pulse-subtle' : 'bg-[#C48F3F]'
-              }`}
-            />
-            CASIA {casiaReady ? 'ON' : 'WAIT'}
-          </span>
+        {/* Quiet live detector & backend connection status */}
+        <div className="mt-4 pt-3 border-t border-[#221F1B] space-y-2 text-[9.5px] font-mono uppercase tracking-[0.1em]">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  connStatus === 'online'
+                    ? 'bg-[#73A584]'
+                    : connStatus === 'connecting'
+                      ? 'bg-[#C48F3F] animate-pulse'
+                      : 'bg-[#B84F4F]'
+                }`}
+              />
+              API {connStatus === 'online' ? 'ONLINE' : connStatus === 'connecting' ? 'SYNC' : 'OFFLINE'}
+            </span>
+            <span className={v2LazyEnabled ? 'text-[#9CC7A8]' : 'text-[#E0BC7A]'}>
+              {connStatus === 'online' ? (v2LazyEnabled ? 'V2 FULL' : 'V2 1GB-SAFE') : '—'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  commforReady ? 'bg-[#73A584] animate-pulse-subtle' : 'bg-[#C48F3F]'
+                }`}
+              />
+              CF384 {commforReady ? 'ON' : 'WAIT'}
+            </span>
+            <span className="text-[#3C3731]">/</span>
+            <span className="inline-flex items-center gap-1.5 text-[#A39B90]">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  casiaReady ? 'bg-[#73A584] animate-pulse-subtle' : 'bg-[#C48F3F]'
+                }`}
+              />
+              CASIA {casiaReady ? 'ON' : 'WAIT'}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -322,8 +357,16 @@ export default function App() {
         {backendErr && (
           <div className="mb-6 max-w-[1280px] mx-auto bg-[#1F1514] border border-[#B84F4F]/45 px-4 py-2.5 text-xs text-[#E5AAAA] flex items-center justify-between gap-3">
             <span>Backend connection error: {backendErr}</span>
-            <button onClick={loadSystemState} className="underline font-medium shrink-0 hover:text-[#F2EFE9]">
+            <button onClick={() => loadSystemState(true)} className="underline font-medium shrink-0 hover:text-[#F2EFE9]">
               Retry
+            </button>
+          </div>
+        )}
+        {actionErr && (
+          <div className="mb-6 max-w-[1280px] mx-auto bg-[#1E1A12] border border-[#C48F3F]/45 px-4 py-2.5 text-xs text-[#E3C68F] flex items-center justify-between gap-3">
+            <span>Action error: {actionErr}</span>
+            <button onClick={() => setActionErr(null)} className="underline font-medium shrink-0 hover:text-[#F2EFE9]">
+              Dismiss
             </button>
           </div>
         )}
@@ -354,9 +397,9 @@ export default function App() {
                 onNavigate={setPage}
               />
             )}
-            {page === 'attribution' && <GeneratorAttributionPage />}
-            {page === 'video' && <VideoForensicsPage />}
-            {page === 'audio' && <AudioForensicsPage />}
+            {page === 'attribution' && <GeneratorAttributionPage v2LazyEnabled={v2LazyEnabled} />}
+            {page === 'video' && <VideoForensicsPage v2LazyEnabled={v2LazyEnabled} />}
+            {page === 'audio' && <AudioForensicsPage v2LazyEnabled={v2LazyEnabled} />}
             {page === 'pixeldna' && <PixelDnaPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'xray' && <ForensicXRayPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'graph' && <EvidenceGraphPage investigation={activeInv} onNavigate={setPage} />}

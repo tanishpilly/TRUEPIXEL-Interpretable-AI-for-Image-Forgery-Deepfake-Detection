@@ -11,7 +11,9 @@ from __future__ import annotations
 import importlib.util
 from typing import Any
 
-from backend.forensic.provenance import C2PA_VERSION, HAS_C2PA
+from backend.config import CONTAINER_MEMORY_LIMIT_MB, ENABLE_V2_LAZY_MODELS
+from backend.forensic.provenance import C2PA_IMPORT_ERROR, C2PA_VERSION, HAS_C2PA
+from backend.runtime_metrics import runtime_telemetry_dict
 
 
 def build_model_registry(
@@ -193,10 +195,44 @@ def build_model_registry(
         },
     ]
 
+    # Ensure every entry exposes standardized V2 status, memory, and input fields
+    default_mem = {
+        "commfor_ai_detector": {"weights_mb": 88.0, "estimated_runtime_delta_mb": 350, "recommended_container_mb": 1024},
+        "forgery_detector": {"weights_mb": 16.0, "estimated_runtime_delta_mb": 140, "recommended_container_mb": 1024},
+        "ai_generated_detector": {"weights_mb": 2.0, "estimated_runtime_delta_mb": 40, "recommended_container_mb": 512},
+        "opencv_haar_face": {"weights_mb": 0.9, "estimated_runtime_delta_mb": 10, "recommended_container_mb": 512},
+        "yolo_face_object_tracker": {"weights_mb": None, "estimated_runtime_delta_mb": 300, "recommended_container_mb": 2048},
+        "c2pa_verifier": {"weights_mb": 0.0, "estimated_runtime_delta_mb": 15, "recommended_container_mb": 512},
+        "synthid_verifier": {"weights_mb": None, "estimated_runtime_delta_mb": None, "recommended_container_mb": None},
+        "supervised_segmentation_slot": {"weights_mb": None, "estimated_runtime_delta_mb": 1200, "recommended_container_mb": 4096},
+    }
+    for e in entries:
+        inf = e.get("inference_status", "unknown")
+        if inf == "ready":
+            e["inference_status"] = "inference_ready"
+            inf = "inference_ready"
+        e.setdefault("memory_requirements", default_mem.get(e["id"], {"weights_mb": None, "estimated_runtime_delta_mb": None, "recommended_container_mb": None}))
+        e.setdefault("inference_ready", bool(e.get("loaded") and inf == "inference_ready"))
+        e.setdefault(
+            "model_status",
+            "installed"
+            if e.get("loaded")
+            else ("planned" if inf == "planned" else ("not_installed" if inf == "not_installed" else ("unavailable" if inf == "unavailable" else "available"))),
+        )
+        e.setdefault("runtime_status", inf)
+        if e["id"] == "c2pa_verifier" and not HAS_C2PA and C2PA_IMPORT_ERROR:
+            e["error"] = f"c2pa-python runtime unavailable: {C2PA_IMPORT_ERROR}"
+
+    telemetry = runtime_telemetry_dict(CONTAINER_MEMORY_LIMIT_MB)
+    telemetry["v2_lazy_models_enabled"] = bool(ENABLE_V2_LAZY_MODELS)
+
     summary = {
         "total_registered": len(entries),
         "loaded_now": sum(1 for e in entries if e["loaded"]),
-        "lazy_available": sum(1 for e in entries if e["inference_status"] == "unloaded_lazy"),
-        "unavailable_or_planned": sum(1 for e in entries if e["inference_status"] in ("unavailable", "planned", "not_installed")),
+        "inference_ready": sum(1 for e in entries if e.get("inference_ready")),
+        "lazy_available": sum(1 for e in entries if e["runtime_status"] == "unloaded_lazy"),
+        "disabled_resource_limit": sum(1 for e in entries if e["runtime_status"] == "disabled_resource_limit"),
+        "failed_to_load": sum(1 for e in entries if e["runtime_status"] == "failed_to_load"),
+        "unavailable_or_planned": sum(1 for e in entries if e["runtime_status"] in ("unavailable", "planned", "not_installed")),
     }
-    return {"summary": summary, "models": entries}
+    return {"summary": summary, "runtime_telemetry": telemetry, "models": entries}

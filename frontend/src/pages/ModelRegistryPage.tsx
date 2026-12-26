@@ -2,24 +2,31 @@ import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
-import type { RegistryModel } from '../types/forensics';
+import type { RegistryModel, RuntimeTelemetry } from '../types/forensics';
 
 function statusBadge(status: string, loaded: boolean) {
-  if (loaded && status === 'ready') {
-    return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#6F9E7E]/45 bg-[#5E8F6E]/12 text-[#9CC7A8] uppercase tracking-[0.08em]">LOADED</span>;
+  if (loaded && (status === 'ready' || status === 'inference_ready')) {
+    return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#6F9E7E]/45 bg-[#5E8F6E]/12 text-[#9CC7A8] uppercase tracking-[0.08em]">LOADED · READY</span>;
   }
   if (status === 'unloaded_lazy') {
     return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#C96A3A]/45 bg-[#C96A3A]/10 text-[#E8A582] uppercase tracking-[0.08em]">LAZY READY</span>;
   }
-  if (status === 'planned' || status === 'not_installed') {
-    return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#3C3731] bg-[#1E1B18] text-[#A39B90] uppercase tracking-[0.08em]">{status.replace('_', ' ')}</span>;
+  if (status === 'disabled_resource_limit' || status === 'disabled') {
+    return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#C48F3F]/50 bg-[#C48F3F]/12 text-[#E0BC7A] uppercase tracking-[0.08em]">DISABLED · 1GB RAM CAP</span>;
   }
-  return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#C48F3F]/45 bg-[#C48F3F]/10 text-[#E0BC7A] uppercase tracking-[0.08em]">{status}</span>;
+  if (status === 'failed_to_load' || status === 'error') {
+    return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#B84F4F]/50 bg-[#B84F4F]/12 text-[#E09393] uppercase tracking-[0.08em]">FAILED TO LOAD</span>;
+  }
+  if (status === 'planned' || status === 'not_installed') {
+    return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#3C3731] bg-[#1E1B18] text-[#A39B90] uppercase tracking-[0.08em]">{status.replace(/_/g, ' ')}</span>;
+  }
+  return <span className="font-mono text-[9.5px] px-2 py-0.5 border border-[#C48F3F]/45 bg-[#C48F3F]/10 text-[#E0BC7A] uppercase tracking-[0.08em]">{status.replace(/_/g, ' ')}</span>;
 }
 
 export function ModelRegistryPage() {
   const [models, setModels] = useState<RegistryModel[]>([]);
   const [summary, setSummary] = useState<Record<string, number>>({});
+  const [telemetry, setTelemetry] = useState<RuntimeTelemetry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -30,6 +37,7 @@ export function ModelRegistryPage() {
       const data = await api.modelsRegistry();
       setModels(data.models || []);
       setSummary(data.summary || {});
+      setTelemetry(data.runtime_telemetry || null);
     } catch (e: any) {
       setError(e?.message || 'Unable to load model registry.');
     } finally {
@@ -60,22 +68,35 @@ export function ModelRegistryPage() {
 
       {error && <InlineAlert tone="error">{error}</InlineAlert>}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#2A2723] border border-[#2A2723] font-mono">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-[#2A2723] border border-[#2A2723] font-mono">
         <div className="bg-[#171512] p-4">
           <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#9E978C]">Registered</div>
           <div className="text-2xl font-semibold text-[#F2EFE9] mt-1">{summary.total_registered ?? models.length}</div>
         </div>
         <div className="bg-[#171512] p-4">
-          <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#9E978C]">Loaded Now</div>
+          <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#9E978C]">Loaded / Ready</div>
           <div className="text-2xl font-semibold text-[#9CC7A8] mt-1">{summary.loaded_now ?? 0}</div>
         </div>
         <div className="bg-[#171512] p-4">
-          <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#9E978C]">Lazy Pretrained</div>
-          <div className="text-2xl font-semibold text-[#C96A3A] mt-1">{summary.lazy_available ?? 0}</div>
+          <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#9E978C]">Lazy / RAM-Gated</div>
+          <div className="text-2xl font-semibold text-[#C96A3A] mt-1">
+            {(summary.lazy_available ?? 0) + (summary.disabled_resource_limit ?? 0)}
+          </div>
         </div>
         <div className="bg-[#171512] p-4">
           <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#9E978C]">Planned / Unavail.</div>
           <div className="text-2xl font-semibold text-[#E0BC7A] mt-1">{summary.unavailable_or_planned ?? 0}</div>
+        </div>
+        <div className="bg-[#171512] p-4 col-span-2 lg:col-span-1">
+          <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#9E978C]">Backend RSS</div>
+          <div className="text-2xl font-semibold text-[#F2EFE9] mt-1">
+            {telemetry?.process_rss_mb !== null && telemetry?.process_rss_mb !== undefined
+              ? `${Math.round(telemetry.process_rss_mb)} MB`
+              : '—'}
+          </div>
+          <div className="text-[9.5px] text-[#70695F] mt-0.5">
+            {telemetry?.v2_lazy_models_enabled ? 'V2 lazy ON' : 'V2 lazy OFF (1 GB guard)'}
+          </div>
         </div>
       </div>
 
@@ -113,6 +134,17 @@ export function ModelRegistryPage() {
               </div>
             </dl>
 
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-[#9E978C]">
+              <span><strong className="text-[#D7D1C8]">Model Status:</strong> {m.model_status || '—'}</span>
+              <span><strong className="text-[#D7D1C8]">Runtime:</strong> {m.runtime_status || m.inference_status}</span>
+              <span><strong className="text-[#D7D1C8]">Inputs:</strong> {m.supported_formats?.length ? m.supported_formats.join(', ') : 'N/A'}</span>
+              {m.memory_requirements?.weights_mb !== null && m.memory_requirements?.weights_mb !== undefined && (
+                <span><strong className="text-[#D7D1C8]">Weights:</strong> {m.memory_requirements.weights_mb} MB</span>
+              )}
+              {m.memory_requirements?.recommended_container_mb && (
+                <span><strong className="text-[#D7D1C8]">Rec. RAM:</strong> {m.memory_requirements.recommended_container_mb} MB</span>
+              )}
+            </div>
             <div className="text-[11.5px] text-[#9E978C]">
               <strong className="text-[#D7D1C8]">Preprocessing:</strong> {m.preprocessing}
             </div>

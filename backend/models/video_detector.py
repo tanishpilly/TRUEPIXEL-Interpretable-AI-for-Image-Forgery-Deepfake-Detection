@@ -35,9 +35,11 @@ from PIL import Image
 from backend.config import (
     ALLOWED_VIDEO_EXTENSIONS,
     ENABLE_V2_LAZY_MODELS,
+    MAX_RSS_MB,
     RUNTIME_DIR,
     VIDEO_DEEPFAKE_REPO,
 )
+from backend.runtime_metrics import get_runtime_memory_mb, memory_pressure_exceeded
 
 
 def _to_rel(path: Path) -> str | None:
@@ -65,12 +67,33 @@ class VideoForensicsService:
         cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
         self.face_cascade = cv2.CascadeClassifier(cascade_path) if Path(cascade_path).exists() else None
 
+    def unload(self) -> bool:
+        """Release cached weights from RAM to reclaim memory on constrained hosts."""
+        was_loaded = self.loaded or self.model is not None
+        self.model = None
+        self.processor = None
+        self.loaded = False
+        self.last_status = "disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"
+        gc.collect()
+        return was_loaded
+
     def ensure_loaded(self) -> bool:
         if self.loaded and self.model is not None and self.processor is not None:
             return True
         if not ENABLE_V2_LAZY_MODELS:
-            self.load_error = "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0."
-            self.last_status = "disabled"
+            self.load_error = (
+                "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0 "
+                "(1 GB container RAM protection). Upgrade backend to >=4 GB RAM to enable."
+            )
+            self.last_status = "disabled_resource_limit"
+            return False
+        over, rss = memory_pressure_exceeded(MAX_RSS_MB, head_room_mb=450)
+        if over:
+            self.load_error = (
+                f"Skipped loading '{self.repo_id}' to avoid OOM: current RSS {rss} MiB "
+                f"exceeds safe headroom under TRUEPIXEL_MAX_RSS_MB={MAX_RSS_MB}."
+            )
+            self.last_status = "disabled_resource_limit"
             return False
         try:
             from transformers import AutoImageProcessor, AutoModelForImageClassification
@@ -109,24 +132,39 @@ class VideoForensicsService:
             return False
 
     def metadata_dict(self) -> dict[str, Any]:
+        inf_status = (
+            "inference_ready"
+            if self.loaded
+            else (
+                "failed_to_load"
+                if self.last_status == "error"
+                else ("disabled_resource_limit" if not ENABLE_V2_LAZY_MODELS else self.last_status)
+            )
+        )
         return {
             "id": "video_deepfake_detector",
             "model_name": "ViT Frame-Level Deepfake Detector + Temporal Analyzer",
             "task": "video_deepfake_detection",
             "modality": "video",
             "role": "video_frame_classifier_lazy",
-            "architecture": "ViTForImageClassification + OpenCV Haar Face Crop + Temporal Metrics",
+            "architecture": "ViTForImageClassification + OpenCV Haar Face Crop + Temporal Heuristics (NOT 3D VideoMAE)",
             "version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",
             "license": "Apache-2.0",
             "supported_formats": sorted(e.lstrip(".").upper() for e in ALLOWED_VIDEO_EXTENSIONS),
             "preprocessing": "Uniform frame sampling (up to 16 frames), optional face crop (+25% margin), ViT 224x224 RGB",
-            "hardware_requirements": "CPU (~1.2 GB peak RAM with lazy load) or CUDA GPU; weights 327.3 MB",
+            "hardware_requirements": "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
+            "memory_requirements": {"weights_mb": 327.3, "estimated_runtime_delta_mb": 560, "recommended_container_mb": 4096},
+            "model_status": "available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit",
+            "runtime_status": inf_status,
+            "process_rss_mb": get_runtime_memory_mb(),
             "loaded": self.loaded,
-            "inference_status": self.last_status if self.loaded else ("disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"),
+            "inference_ready": bool(self.loaded and self.model is not None),
+            "inference_status": inf_status,
+            "spatiotemporal_architecture": False,
             "error": self.load_error,
             "limitations": [
-                "Frame-level spatial classifier — NOT an end-to-end 3D spatio-temporal video transformer (e.g., VideoMAE).",
+                "Frame-level spatial classifier — NOT an end-to-end 3D spatio-temporal video transformer (e.g., VideoMAE / TimeSformer).",
                 "Temporal consistency metrics (histogram correlation, luminance delta, flicker) are heuristic indicators.",
                 "Non-face AI videos (e.g., Sora/Runway landscapes) are evaluated full-frame and may fall outside the face-deepfake training distribution.",
                 "Single high-scoring frames never trigger a video-level deepfake verdict; aggregation requires sustained multi-frame evidence.",
@@ -269,6 +307,11 @@ class VideoForensicsService:
                 fake_prob, frame_label = self._predict_frame_rgb(rgb_target)
                 fake_scores.append(fake_prob)
 
+            frame_conf = None
+            if fake_prob is not None:
+                dist = abs(fake_prob - 0.5)
+                frame_conf = "high" if dist >= 0.30 else ("moderate" if dist >= 0.15 else "low")
+
             frame_results.append({
                 "frame_index": f_idx,
                 "timestamp_sec": round(ts, 2),
@@ -278,6 +321,7 @@ class VideoForensicsService:
                 "face_box": face_box,
                 "analysis_target": analysis_target,
                 "deepfake_score": round(fake_prob, 4) if fake_prob is not None else None,
+                "confidence_label": frame_conf,
                 "predicted_label": frame_label,
                 "suspicious": bool(fake_prob is not None and fake_prob >= 0.65),
                 "luminance_delta": lum_delta,
@@ -300,9 +344,28 @@ class VideoForensicsService:
         }
 
         suspicious_frames = [
-            {"frame_index": f["frame_index"], "timestamp_sec": f["timestamp_sec"], "score": f["deepfake_score"], "target": f["analysis_target"]}
+            {
+                "frame_index": f["frame_index"],
+                "timestamp_sec": f["timestamp_sec"],
+                "score": f["deepfake_score"],
+                "confidence_label": f.get("confidence_label"),
+                "target": f["analysis_target"],
+            }
             for f in frame_results
             if f["suspicious"]
+        ]
+        suspicious_timeline = [
+            {
+                "timestamp_sec": f["timestamp_sec"],
+                "frame_index": f["frame_index"],
+                "event": "elevated_deepfake_score" if f["suspicious"] else ("abrupt_transition" if ((f["luminance_delta"] or 0) >= 0.22 or (f["histogram_correlation"] is not None and f["histogram_correlation"] <= 0.45)) else "normal"),
+                "score": f["deepfake_score"],
+                "target": f["analysis_target"],
+                "luminance_delta": f["luminance_delta"],
+                "histogram_correlation": f["histogram_correlation"],
+            }
+            for f in frame_results
+            if f["suspicious"] or (f["luminance_delta"] or 0) >= 0.22 or (f["histogram_correlation"] is not None and f["histogram_correlation"] <= 0.45)
         ]
 
         # Conservative video-level verdict (NEVER flag from 1 single isolated frame!)
@@ -348,6 +411,11 @@ class VideoForensicsService:
                     "TRUEPIXEL refuses to flag a video from isolated frames alone."
                 )
 
+        video_conf_tier = None
+        if agg_score is not None:
+            dist = abs(agg_score - 0.5)
+            video_conf_tier = "high" if dist >= 0.30 else ("moderate" if dist >= 0.15 else "low")
+
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         gc.collect()
         return {
@@ -356,12 +424,28 @@ class VideoForensicsService:
             "model_version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",
             "license": "Apache-2.0",
+            "spatiotemporal_architecture": False,
+            "implemented_vs_planned": {
+                "implemented": [
+                    "Uniform frame sampling & OpenCV container metadata extraction",
+                    "OpenCV Haar Cascade frontal face cropping (+25% margin)",
+                    "Frame-level spatial ViT deepfake classification (Apache-2.0)",
+                    "Inter-frame luminance delta, histogram correlation & flicker heuristics",
+                    "Conservative trimmed-median multi-frame aggregation & suspicious timeline",
+                ],
+                "planned_not_implemented": [
+                    "End-to-end 3D spatio-temporal video transformer (VideoMAE / TimeSformer)",
+                    "Optical-flow / lip-sync audio-visual cross-modal coherence network",
+                ],
+            },
             "final_verdict": verdict,
             "video_deepfake_score": agg_score,
+            "video_confidence_tier": video_conf_tier,
             "reasoning": reasoning,
             "video_metadata": video_meta,
             "temporal_consistency": temporal,
             "suspicious_frames": suspicious_frames,
+            "suspicious_timeline": suspicious_timeline,
             "frames": frame_results,
             "limitations": self.metadata_dict()["limitations"],
             "inference_ms": elapsed_ms,

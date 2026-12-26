@@ -23,8 +23,9 @@ from typing import Any
 import torch
 from PIL import Image, ImageOps
 
-from backend.config import ENABLE_V2_LAZY_MODELS, GEN_ATTRIBUTION_REPO
+from backend.config import ENABLE_V2_LAZY_MODELS, GEN_ATTRIBUTION_REPO, MAX_RSS_MB
 from backend.forensic.provenance import verify_synthid_availability
+from backend.runtime_metrics import get_runtime_memory_mb, memory_pressure_exceeded
 
 SUPPORTED_GENERATOR_LABELS = {
     "dalle": "OpenAI DALL-E",
@@ -71,12 +72,33 @@ class GeneratorAttributionDetector:
         self.load_error: str | None = None
         self.last_status = "unloaded_lazy"
 
+    def unload(self) -> bool:
+        """Release cached weights from RAM to reclaim memory on constrained hosts."""
+        was_loaded = self.loaded or self.model is not None
+        self.model = None
+        self.processor = None
+        self.loaded = False
+        self.last_status = "disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"
+        gc.collect()
+        return was_loaded
+
     def ensure_loaded(self) -> bool:
         if self.loaded and self.model is not None and self.processor is not None:
             return True
         if not ENABLE_V2_LAZY_MODELS:
-            self.load_error = "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0."
-            self.last_status = "disabled"
+            self.load_error = (
+                "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0 "
+                "(1 GB container RAM protection). Upgrade backend to >=4 GB RAM to enable."
+            )
+            self.last_status = "disabled_resource_limit"
+            return False
+        over, rss = memory_pressure_exceeded(MAX_RSS_MB, head_room_mb=450)
+        if over:
+            self.load_error = (
+                f"Skipped loading '{self.repo_id}' to avoid OOM: current RSS {rss} MiB "
+                f"exceeds safe headroom under TRUEPIXEL_MAX_RSS_MB={MAX_RSS_MB}."
+            )
+            self.last_status = "disabled_resource_limit"
             return False
         try:
             from transformers import AutoImageProcessor, AutoModelForImageClassification, ViTImageProcessor
@@ -106,6 +128,15 @@ class GeneratorAttributionDetector:
             return False
 
     def metadata_dict(self) -> dict[str, Any]:
+        inf_status = (
+            "inference_ready"
+            if self.loaded
+            else (
+                "failed_to_load"
+                if self.last_status == "error"
+                else ("disabled_resource_limit" if not ENABLE_V2_LAZY_MODELS else self.last_status)
+            )
+        )
         return {
             "id": "generator_attribution",
             "model_name": "NYUAD AI Generator Attribution (ViT-Base)",
@@ -118,14 +149,21 @@ class GeneratorAttributionDetector:
             "license": "Apache-2.0",
             "supported_formats": ["JPEG", "PNG", "TIFF", "BMP", "WEBP"],
             "supported_classes": list(SUPPORTED_GENERATOR_LABELS.values()) + ["Unknown / Inconclusive"],
-            "preprocessing": "AutoImageProcessor (Resize/CenterCrop 224x224, RGB, ViT normalization)",
-            "hardware_requirements": "CPU (~1.2 GB peak RAM with lazy load) or CUDA GPU; weights 327.3 MB",
+            "unsupported_generators": UNSUPPORTED_GENERATORS,
+            "preprocessing": "AutoImageProcessor / ViTImageProcessor fallback (224x224 RGB, ViT norm)",
+            "hardware_requirements": "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 327.3 MB",
+            "memory_requirements": {"weights_mb": 327.3, "estimated_runtime_delta_mb": 520, "recommended_container_mb": 4096},
+            "model_status": "available_lazy" if ENABLE_V2_LAZY_MODELS else "disabled_resource_limit",
+            "runtime_status": inf_status,
+            "process_rss_mb": get_runtime_memory_mb(),
             "loaded": self.loaded,
-            "inference_status": self.last_status if self.loaded else ("disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"),
+            "inference_ready": bool(self.loaded and self.model is not None),
+            "inference_status": inf_status,
             "error": self.load_error,
             "limitations": [
                 "Trained on DALL-E, Stable Diffusion, and Real photographs ONLY — cannot directly attribute Midjourney, Google Imagen, FLUX, or newer proprietary models.",
                 "Low-confidence predictions or out-of-set generators return UNKNOWN / INCONCLUSIVE.",
+                "Fine-tuning scaffold for expanding to Midjourney/Imagen/FLUX is provided in scripts/train_generator_attribution_template.py (no extra weights bundled).",
                 "Independent from binary AI-generated detection (CommFor-384) and manipulation detection (CASIA V2).",
             ],
         }

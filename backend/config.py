@@ -76,6 +76,10 @@ VIDEO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_VIDEO_DF_REPO", "dima806/deepfake_vs_
 AUDIO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_AUDIO_DF_REPO", "MelodyMachine/Deepfake-audio-detection-V2")
 # Allow lazy HF download/loading in local/GPU envs; set "0" on constrained 1 GB containers if desired
 ENABLE_V2_LAZY_MODELS = os.getenv("TRUEPIXEL_ENABLE_V2_MODELS", "1").strip().lower() not in ("0", "false", "no")
+# Optional RSS ceiling (MB) before refusing lazy V2 model loads (0 = no soft cap)
+MAX_RSS_MB = int(os.getenv("TRUEPIXEL_MAX_RSS_MB", "0"))
+# Optional container memory limit display hint (MB)
+CONTAINER_MEMORY_LIMIT_MB = int(os.getenv("TRUEPIXEL_CONTAINER_MEMORY_MB", "0"))
 # Explicit media retention policy (days before cleanup script removes uploaded V2 media)
 MEDIA_RETENTION_DAYS = int(os.getenv("TRUEPIXEL_MEDIA_RETENTION_DAYS", "7"))
 

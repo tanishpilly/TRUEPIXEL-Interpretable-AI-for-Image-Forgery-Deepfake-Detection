@@ -112,8 +112,12 @@ export function TrustPassportPage({
               <p className="text-[11.5px] text-[#A39B90] leading-relaxed">{prov.explanation}</p>
               <div className="pt-2 border-t border-[#23201C] text-[10.5px] font-mono text-[#8E877D] space-y-0.5">
                 <div>Verifier: <span className="text-[#D7D1C8]">{prov.c2pa_cryptographic_verification || 'marker_scan'}</span></div>
+                {prov.validation_state && <div>Validation state: <span className="text-[#D7D1C8]">{prov.validation_state}</span></div>}
                 {prov.claim_generator && <div>Claim generator: <span className="text-[#F2EFE9]">{prov.claim_generator}</span></div>}
                 {prov.signer && <div>Signer: <span className="text-[#F2EFE9]">{prov.signer}</span></div>}
+                {Array.isArray(prov.trust_warnings) && prov.trust_warnings.length > 0 && (
+                  <div className="text-[#E0BC7A]">Trust warnings: {prov.trust_warnings.length}</div>
+                )}
                 {Array.isArray(prov.validation_errors) && prov.validation_errors.length > 0 && (
                   <div className="text-[#E09393]">Validation errors: {prov.validation_errors.length}</div>
                 )}

@@ -5,7 +5,7 @@ import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { MultimodalCase } from '../types/forensics';
 
-export function VideoForensicsPage() {
+export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -66,6 +66,12 @@ export function VideoForensicsPage() {
         title="Video Forensics"
         subtitle="Samples representative frames, detects frontal faces via OpenCV Haar Cascade, scores each frame with ViT deepfake detection (Apache-2.0), and evaluates inter-frame temporal consistency. Single isolated frames never trigger a deepfake ruling."
       />
+
+      {!v2LazyEnabled && (
+        <InlineAlert tone="warn">
+          Frame-level ViT deepfake weights (327 MB) are disabled on this 1 GB cloud container (TRUEPIXEL_ENABLE_V2_MODELS=0) to prevent OOM crashes. Video metadata, frame extraction, Haar face detection, and temporal consistency heuristics still run live; upgrade backend RAM to ≥ 4 GB (or run locally) for full ViT frame scoring.
+        </InlineAlert>
+      )}
 
       <input
         ref={inputRef}
@@ -168,6 +174,27 @@ export function VideoForensicsPage() {
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {Array.isArray(r.suspicious_timeline) && r.suspicious_timeline.length > 0 && (
+            <div className="lab-panel overflow-hidden">
+              <div className="px-5 py-3 bg-[#13110F] border-b border-[#2A2723] text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">
+                Suspicious Timestamp &amp; Transition Timeline ({r.suspicious_timeline.length})
+              </div>
+              <div className="divide-y divide-[#23201C] text-[11px] font-mono">
+                {r.suspicious_timeline.map((ev: any, idx: number) => (
+                  <div key={idx} className="px-5 py-2.5 flex flex-wrap justify-between gap-2">
+                    <span className="text-[#F2EFE9]">{ev.timestamp_sec}s · Frame #{ev.frame_index}</span>
+                    <span className={ev.event === 'elevated_deepfake_score' ? 'text-[#E09393]' : 'text-[#E0BC7A]'}>
+                      {ev.event.replace(/_/g, ' ')}
+                    </span>
+                    <span className="text-[#A39B90]">
+                      {ev.score !== null && ev.score !== undefined ? `${(ev.score * 100).toFixed(1)}%` : '—'} · {ev.target}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           )}

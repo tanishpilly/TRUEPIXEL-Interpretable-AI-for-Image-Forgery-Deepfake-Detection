@@ -25,6 +25,7 @@ from backend.config import (
     CIFAKE_INSPECTION_PATH,
     CORS_ORIGINS,
     DATASET_REPORT_PATH,
+    ENABLE_V2_LAZY_MODELS,
     GENERATED_REPORTS_DIR,
     GENIMAGE_SEGMENT_DEFAULT,
     LOCALIZATION_METRICS_PATH,
@@ -49,6 +50,7 @@ from backend.models.forgery_detector import ForgeryDetector
 from backend.models.generator_attribution import GeneratorAttributionDetector
 from backend.models.model_registry import build_model_registry
 from backend.models.video_detector import VideoForensicsService
+from backend.runtime_metrics import get_runtime_memory_mb
 from backend.schemas.api_schemas import (
     CounterfactualRequest,
     CrossExamRequest,
@@ -85,6 +87,7 @@ app.add_middleware(
     allow_credentials=not _allow_wildcard,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 # Mount generated runtime media (mount static demo samples first so they work with external disks!)
@@ -142,6 +145,13 @@ def health(db: Session = Depends(get_db)):
         "forgery_model_loaded": forgery_detector.loaded,
         "ai_generated_model_loaded": ai_gen_detector.loaded,
         "commfor_model_loaded": commfor_detector.loaded,
+        "v2_lazy_models_enabled": bool(ENABLE_V2_LAZY_MODELS),
+        "v2_models_loaded": {
+            "generator_attribution": bool(gen_attr_detector.loaded),
+            "video_deepfake_detector": bool(video_detector.loaded),
+            "audio_deepfake_detector": bool(audio_detector.loaded),
+        },
+        "memory_rss_mb": get_runtime_memory_mb(),
         "primary_highres_ai_model": commfor_detector.version if commfor_detector.loaded else None,
         "total_investigations": total_inv,
     }
@@ -208,6 +218,18 @@ def reload_models():
     ai_gen_detector.reload()
     commfor_detector.reload()
     return models_status()
+
+
+@app.post("/api/models/unload-v2")
+def unload_v2_models():
+    """Safely release lazy-loaded V2 multimodal models to reclaim RAM."""
+    with _inference_lock:
+        unloaded = {
+            "generator_attribution": gen_attr_detector.unload(),
+            "video_deepfake_detector": video_detector.unload(),
+            "audio_deepfake_detector": audio_detector.unload(),
+        }
+    return {"unloaded": unloaded, "memory_rss_mb": get_runtime_memory_mb()}
 
 
 @app.get("/api/samples")
