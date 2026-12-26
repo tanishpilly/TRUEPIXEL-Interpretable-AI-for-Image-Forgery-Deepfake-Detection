@@ -36,6 +36,9 @@ class GradCAM:
         for h in self._handles:
             h.remove()
         self._handles.clear()
+        self.activations = None
+        self.gradients = None
+        self.model.zero_grad(set_to_none=True)
 
     def generate(
         self,
@@ -44,25 +47,37 @@ class GradCAM:
     ) -> Tuple[np.ndarray, int, torch.Tensor]:
         """Return (cam_norm_0_1, class_idx, logits)."""
         self.model.zero_grad(set_to_none=True)
-        with torch.enable_grad():
-            inp = input_tensor.clone().detach().requires_grad_(True)
-            logits = self.model(inp)
-            if target_class is None:
-                target_class = int(torch.argmax(logits, dim=1).item())
-            score = logits[0, target_class]
-            score.backward()
+        inp = None
+        logits = None
+        score = None
+        try:
+            with torch.enable_grad():
+                inp = input_tensor.clone().detach().requires_grad_(True)
+                logits = self.model(inp)
+                if target_class is None:
+                    target_class = int(torch.argmax(logits, dim=1).item())
+                score = logits[0, target_class]
+                score.backward()
 
-        assert self.activations is not None and self.gradients is not None
-        weights = self.gradients.mean(dim=(2, 3), keepdim=True)
-        cam = (weights * self.activations).sum(dim=1, keepdim=True)
-        cam = F.relu(cam)
-        cam = cam.squeeze().cpu().numpy()
+            assert self.activations is not None and self.gradients is not None
+            weights = self.gradients.mean(dim=(2, 3), keepdim=True)
+            cam_t = (weights * self.activations).sum(dim=1, keepdim=True)
+            cam_t = F.relu(cam_t)
+            cam = cam_t.squeeze().detach().cpu().numpy()
+            logits_out = logits.detach().cpu()
+            del weights, cam_t
+        finally:
+            self.activations = None
+            self.gradients = None
+            self.model.zero_grad(set_to_none=True)
+            del inp, logits, score
+
         c_min, c_max = float(cam.min()), float(cam.max())
         if c_max - c_min > 1e-8:
             cam = (cam - c_min) / (c_max - c_min)
         else:
             cam = np.zeros_like(cam)
-        return cam.astype(np.float32), target_class, logits.detach()
+        return cam.astype(np.float32), target_class, logits_out
 
 
 def save_gradcam_overlay(

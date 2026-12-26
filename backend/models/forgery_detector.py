@@ -210,6 +210,7 @@ class ForgeryDetector:
 
         raw_probs = torch.softmax(logits[0], dim=0).cpu().numpy()
         cal_probs = torch.softmax(logits[0] / max(0.1, self.temperature), dim=0).cpu().numpy()
+        del inp, logits
         p_auth_raw, p_tamp_raw = float(raw_probs[0]), float(raw_probs[1])
         p_auth, p_tamp = float(cal_probs[0]), float(cal_probs[1])
         pred_label = self.class_names[1] if p_tamp >= 0.5 else self.class_names[0]

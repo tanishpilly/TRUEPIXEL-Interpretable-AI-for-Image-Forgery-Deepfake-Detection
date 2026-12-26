@@ -51,6 +51,12 @@ function friendlyNonJsonError(status: number, url: string): string {
     );
   }
   const target = url ? ` (${url})` : '';
+  if (status === 502 || status === 503 || status === 504) {
+    return (
+      `TRUEPIXEL backend service is temporarily unavailable or restarting (HTTP ${status})${target}. ` +
+      'Please wait 30–60 seconds for the ML models to finish loading, then click Retry.'
+    );
+  }
   return (
     `Backend returned a non-JSON response (HTTP ${status})${target}. ` +
     'Verify that VITE_API_BASE_URL points to the running TRUEPIXEL FastAPI service and CORS allows this origin.'

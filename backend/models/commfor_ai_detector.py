@@ -216,6 +216,7 @@ class CommForAIDetector:
         x = self.transform(rgb).unsqueeze(0).to(self.device)
         with torch.no_grad():
             logit = float(self.model(x)[0, 0].item())
+        del x
 
         p_ai_raw = _sigmoid(logit)
         p_ai_cal = _sigmoid(self.platt_a * logit + self.platt_b) if self.calibrated else p_ai_raw

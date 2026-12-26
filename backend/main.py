@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
+
+import cv2
+import torch
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -75,6 +79,26 @@ app.add_middleware(
 # Mount generated runtime media (mount static demo samples first so they work with external disks!)
 app.mount("/media/samples", StaticFiles(directory=str(SAMPLES_DIR)), name="media_samples")
 app.mount("/media", StaticFiles(directory=str(RUNTIME_DIR)), name="media")
+
+# Cap CPU thread pools to avoid memory/arena bloat inside constrained containers
+try:
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+except RuntimeError:
+    pass
+try:
+    cv2.setNumThreads(1)
+except Exception:
+    pass
+
+# Serialize heavy ML inference so concurrent requests cannot spike container RAM past OOM limits
+_inference_lock = threading.Lock()
+
+
+def _run_serialized(fn, *args, **kwargs):
+    with _inference_lock:
+        return fn(*args, **kwargs)
+
 
 # Initialize DB & model singletons
 init_db()
@@ -182,6 +206,7 @@ async def analyze_full(file: UploadFile = File(...), db: Session = Depends(get_d
     raw = await file.read()
     try:
         result = await run_in_threadpool(
+            _run_serialized,
             create_full_investigation,
             db,
             raw,
@@ -210,6 +235,7 @@ async def analyze_sample(req: SampleAnalyzeRequest, db: Session = Depends(get_db
         raise HTTPException(status_code=404, detail="Sample file missing on disk.")
     raw = path.read_bytes()
     result = await run_in_threadpool(
+        _run_serialized,
         create_full_investigation,
         db,
         raw,
@@ -289,6 +315,7 @@ async def analyze_forensics_only(file: UploadFile = File(...)):
 async def run_cross_exam_endpoint(req: CrossExamRequest, db: Session = Depends(get_db)):
     try:
         return await run_in_threadpool(
+            _run_serialized,
             run_and_store_cross_exam,
             db,
             req.investigation_id,
@@ -306,6 +333,7 @@ async def run_cross_exam_endpoint(req: CrossExamRequest, db: Session = Depends(g
 async def run_counterfactual_endpoint(req: CounterfactualRequest, db: Session = Depends(get_db)):
     try:
         return await run_in_threadpool(
+            _run_serialized,
             run_and_store_counterfactual,
             db,
             req.investigation_id,
@@ -365,6 +393,7 @@ async def sandbox_manipulate(req: SandboxRequest, db: Session = Depends(get_db))
         }
         if req.auto_analyze:
             inv_result = await run_in_threadpool(
+                _run_serialized,
                 create_full_investigation,
                 db,
                 raw_manip,

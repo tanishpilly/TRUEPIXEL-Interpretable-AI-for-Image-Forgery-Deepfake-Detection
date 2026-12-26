@@ -8,6 +8,7 @@ Evidence DNA Graph, and SQLite persistence.
 
 from __future__ import annotations
 
+import gc
 import json
 import uuid
 from pathlib import Path
@@ -251,94 +252,117 @@ def create_full_investigation(
         sandbox_action=sandbox_action,
         image_rel_path=preview_rel or "",
         thumbnail_rel_path=preview_rel,
-        status="completed",
+        status="processing",
     )
     db.add(inv)
     inv.metadata_json = json.dumps(metadata)
     inv.provenance_json = json.dumps(provenance)
     db.commit()
 
-    # 1. Forgery Detector (CASIA 2.0) + Grad-CAM
-    gradcam_path = inv_dir / "gradcam_forgery.png"
-    f_res = forgery_det.predict(rgb_img, want_cam=True, cam_out_path=gradcam_path)
-    db.add(DetectorResult(
-        investigation_id=inv_id,
-        detector_name=f_res["detector_name"],
-        model_version=f_res["model_version"],
-        status=f_res["status"],
-        predicted_label=f_res["predicted_label"],
-        score=f_res["score"],
-        probabilities_json=json.dumps(f_res["probabilities"]) if f_res["probabilities"] else None,
-        heatmap_rel_path=_to_rel(f_res["heatmap_path"]),
-        heatmap_type=f_res["heatmap_type"],
-        explanation=f_res["explanation"],
-        limitations_json=json.dumps(f_res["limitations"]),
-        inference_ms=f_res["inference_ms"],
-    ))
-
-    # 2. AI-Generated Detector — Primary High-Res (CommFor-384, ViT-S/16 CVPR 2025)
-    if commfor_det is not None:
-        cf_res = commfor_det.predict(rgb_img)
+    try:
+        # 1. Forgery Detector (CASIA 2.0) + Grad-CAM
+        gradcam_path = inv_dir / "gradcam_forgery.png"
+        f_res = forgery_det.predict(rgb_img, want_cam=True, cam_out_path=gradcam_path)
+        f_res.pop("cam", None)
         db.add(DetectorResult(
             investigation_id=inv_id,
-            detector_name=cf_res["detector_name"],
-            model_version=cf_res["model_version"],
-            status=cf_res["status"],
-            predicted_label=cf_res["predicted_label"],
-            score=cf_res["score"],
-            probabilities_json=json.dumps(cf_res["probabilities"]) if cf_res["probabilities"] else None,
-            heatmap_rel_path=_to_rel(cf_res["heatmap_path"]),
-            heatmap_type=cf_res["heatmap_type"],
-            explanation=cf_res["explanation"],
-            limitations_json=json.dumps(cf_res["limitations"]),
-            inference_ms=cf_res["inference_ms"],
+            detector_name=f_res["detector_name"],
+            model_version=f_res["model_version"],
+            status=f_res["status"],
+            predicted_label=f_res["predicted_label"],
+            score=f_res["score"],
+            probabilities_json=json.dumps(f_res["probabilities"]) if f_res["probabilities"] else None,
+            heatmap_rel_path=_to_rel(f_res["heatmap_path"]),
+            heatmap_type=f_res["heatmap_type"],
+            explanation=f_res["explanation"],
+            limitations_json=json.dumps(f_res["limitations"]),
+            inference_ms=f_res["inference_ms"],
         ))
+        del f_res
+        gc.collect()
 
-    # 3. Secondary / Low-Res Reference AI-Generated Detector (CIFAKE 32x32)
-    ai_res = aigen_det.predict(rgb_img)
-    db.add(DetectorResult(
-        investigation_id=inv_id,
-        detector_name=ai_res["detector_name"],
-        model_version=ai_res["model_version"],
-        status=ai_res["status"],
-        predicted_label=ai_res["predicted_label"],
-        score=ai_res["score"],
-        probabilities_json=json.dumps(ai_res["probabilities"]) if ai_res["probabilities"] else None,
-        heatmap_rel_path=_to_rel(ai_res["heatmap_path"]),
-        heatmap_type=ai_res["heatmap_type"],
-        explanation=ai_res["explanation"],
-        limitations_json=json.dumps(ai_res["limitations"]),
-        inference_ms=ai_res["inference_ms"],
-    ))
+        # 2. AI-Generated Detector — Primary High-Res (CommFor-384, ViT-S/16 CVPR 2025)
+        if commfor_det is not None:
+            cf_res = commfor_det.predict(rgb_img)
+            db.add(DetectorResult(
+                investigation_id=inv_id,
+                detector_name=cf_res["detector_name"],
+                model_version=cf_res["model_version"],
+                status=cf_res["status"],
+                predicted_label=cf_res["predicted_label"],
+                score=cf_res["score"],
+                probabilities_json=json.dumps(cf_res["probabilities"]) if cf_res["probabilities"] else None,
+                heatmap_rel_path=_to_rel(cf_res["heatmap_path"]),
+                heatmap_type=cf_res["heatmap_type"],
+                explanation=cf_res["explanation"],
+                limitations_json=json.dumps(cf_res["limitations"]),
+                inference_ms=cf_res["inference_ms"],
+            ))
+            del cf_res
+            gc.collect()
 
-    # 3. PixelDNA 6-test forensic suite
-    dna_results = run_full_pixel_dna(
-        raw_bytes=raw_bytes,
-        image_path=orig_path,
-        img_format=img_format,
-        metadata=metadata,
-        provenance=provenance,
-        out_dir=inv_dir,
-    )
-    for item in dna_results:
-        db.add(ForensicResult(
+        # 3. Secondary / Low-Res Reference AI-Generated Detector (CIFAKE 32x32)
+        ai_res = aigen_det.predict(rgb_img)
+        db.add(DetectorResult(
             investigation_id=inv_id,
-            test_name=item["test_name"],
-            status=item["status"],
-            signal_score=item["signal_score"],
-            indicator_level=item["indicator_level"],
-            summary=item["summary"],
-            metrics_json=json.dumps(item["metrics"]),
-            overlay_rel_path=_to_rel(item["overlay_path"]),
-            map_type=item["map_type"],
-            suspicious_regions_json=json.dumps(item["suspicious_regions"]),
-            limitations_json=json.dumps(item["limitations"]),
+            detector_name=ai_res["detector_name"],
+            model_version=ai_res["model_version"],
+            status=ai_res["status"],
+            predicted_label=ai_res["predicted_label"],
+            score=ai_res["score"],
+            probabilities_json=json.dumps(ai_res["probabilities"]) if ai_res["probabilities"] else None,
+            heatmap_rel_path=_to_rel(ai_res["heatmap_path"]),
+            heatmap_type=ai_res["heatmap_type"],
+            explanation=ai_res["explanation"],
+            limitations_json=json.dumps(ai_res["limitations"]),
+            inference_ms=ai_res["inference_ms"],
         ))
+        del ai_res, rgb_img
+        gc.collect()
 
-    db.commit()
-    db.refresh(inv)
-    _refresh_fusion_and_graph(db, inv)
-    return serialize_investigation(inv)
+        # 4. PixelDNA 6-test forensic suite
+        dna_results = run_full_pixel_dna(
+            raw_bytes=raw_bytes,
+            image_path=orig_path,
+            img_format=img_format,
+            metadata=metadata,
+            provenance=provenance,
+            out_dir=inv_dir,
+        )
+        for item in dna_results:
+            db.add(ForensicResult(
+                investigation_id=inv_id,
+                test_name=item["test_name"],
+                status=item["status"],
+                signal_score=item["signal_score"],
+                indicator_level=item["indicator_level"],
+                summary=item["summary"],
+                metrics_json=json.dumps(item["metrics"]),
+                overlay_rel_path=_to_rel(item["overlay_path"]),
+                map_type=item["map_type"],
+                suspicious_regions_json=json.dumps(item["suspicious_regions"]),
+                limitations_json=json.dumps(item["limitations"]),
+            ))
+        del dna_results
+
+        inv.status = "completed"
+        db.commit()
+        db.refresh(inv)
+        _refresh_fusion_and_graph(db, inv)
+        gc.collect()
+        return serialize_investigation(inv)
+    except Exception as exc:
+        db.rollback()
+        try:
+            failed_inv = db.query(Investigation).filter(Investigation.id == inv_id).first()
+            if failed_inv is not None:
+                failed_inv.status = "failed"
+                failed_inv.verdict_summary = f"Analysis failed before completion: {exc}"
+                db.commit()
+        except Exception:
+            db.rollback()
+        gc.collect()
+        raise
 
 
 def run_and_store_cross_exam(
