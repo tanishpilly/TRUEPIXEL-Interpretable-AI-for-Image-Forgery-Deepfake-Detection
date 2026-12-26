@@ -33,6 +33,14 @@ async function fetchWithTimeout(
       if (isAbort) {
         throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s. The backend may be busy or restarting.`);
       }
+      if (attempt === retries) {
+        const rawMsg = String(err?.message || '');
+        if (/failed to fetch|networkerror|load failed/i.test(rawMsg)) {
+          throw new Error(
+            'Unable to reach the TRUEPIXEL backend (connection dropped or interrupted — the server may have restarted or rejected a large/corrupted file). Please verify file size/format and retry.',
+          );
+        }
+      }
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Network error reaching TRUEPIXEL backend.');

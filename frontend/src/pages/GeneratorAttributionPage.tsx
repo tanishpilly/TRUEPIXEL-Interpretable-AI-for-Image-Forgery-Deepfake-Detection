@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { AlertTriangle, Cpu, Download, FileImage, Loader2, ScanLine, Shield, UploadCloud } from 'lucide-react';
+import { ForensicStructurePanel } from '../components/ForensicStructurePanel';
 import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { MultimodalCase } from '../types/forensics';
@@ -139,11 +140,33 @@ export function GeneratorAttributionPage({
           <div className={`${isUnknown ? 'verdict-panel-inconclusive' : 'lab-panel border-l-[3px] border-l-[#C96A3A]'} p-6 flex flex-wrap items-start justify-between gap-4`}>
             <div className="space-y-1.5 max-w-3xl">
               <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">
-                Attribution Ruling · {result.id}
+                Attribution Assessment · {result.id} · AUTHENTICITY: {r.authenticity_status || 'NOT ESTABLISHED'}
               </div>
               <h2 className={`font-editorial text-4xl leading-none ${isUnknown ? 'text-[#E0BC7A]' : 'text-[#F2EFE9]'}`}>
                 {result.final_verdict}
               </h2>
+              {r.predicted_class && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-[#2A2723] border border-[#2A2723] font-mono text-[10.5px] mt-3">
+                  <div className="bg-[#14120F] px-3 py-2">
+                    <div className="text-[9px] text-[#7E776D] uppercase">Predicted Class</div>
+                    <div className="text-[#F2EFE9] font-semibold mt-0.5">{r.predicted_class}</div>
+                  </div>
+                  <div className="bg-[#14120F] px-3 py-2">
+                    <div className="text-[9px] text-[#7E776D] uppercase">Model-Class Score</div>
+                    <div className="text-[#E0BC7A] font-semibold mt-0.5">
+                      {result.primary_score !== null ? `${(result.primary_score * 100).toFixed(1)}% (uncal.)` : 'N/A'}
+                    </div>
+                  </div>
+                  <div className="bg-[#14120F] px-3 py-2">
+                    <div className="text-[9px] text-[#7E776D] uppercase">Authenticity</div>
+                    <div className="text-[#E09393] font-semibold mt-0.5">{r.authenticity_status || 'NOT ESTABLISHED'}</div>
+                  </div>
+                  <div className="bg-[#14120F] px-3 py-2">
+                    <div className="text-[9px] text-[#7E776D] uppercase">Scope</div>
+                    <div className="text-[#B8B0A5] mt-0.5">3-class closed set</div>
+                  </div>
+                </div>
+              )}
               <p className="text-[13px] text-[#C8C0B5] leading-relaxed pt-1">{result.summary}</p>
             </div>
             <button
@@ -154,12 +177,14 @@ export function GeneratorAttributionPage({
             </button>
           </div>
 
+          <ForensicStructurePanel structure={r.forensic_structure} verdict={result.final_verdict} />
+
           {/* Ranked Scores */}
           {ranked.length > 0 && (
             <div className="lab-panel p-6 space-y-4">
               <div className="flex items-center justify-between border-b border-[#2A2723] pb-2.5">
                 <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C] inline-flex items-center gap-1.5">
-                  <Cpu className="w-3.5 h-3.5 text-[#C96A3A]" /> Ranked Generator Predictions
+                  <Cpu className="w-3.5 h-3.5 text-[#C96A3A]" /> Ranked Model-Class Scores (Uncalibrated Softmax)
                 </span>
                 <span className="text-[10px] font-mono text-[#70695F]">{result.model_version}</span>
               </div>

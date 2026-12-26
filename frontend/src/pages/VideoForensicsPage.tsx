@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, Film, Loader2, ScanLine, UploadCloud } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ForensicStructurePanel } from '../components/ForensicStructurePanel';
 import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { MultimodalCase } from '../types/forensics';
@@ -143,10 +144,14 @@ export function VideoForensicsPage({
 
       {result && (
         <div className="space-y-6">
-          <div className={`${(result.final_verdict || '').includes('DEEPFAKE') ? 'verdict-panel-ai' : (result.final_verdict || '').includes('REAL') ? 'verdict-panel-real' : 'verdict-panel-inconclusive'} p-6 flex flex-wrap items-start justify-between gap-4`}>
+          <div className={`${(result.final_verdict || '').includes('DEEPFAKE') || (result.final_verdict || '').includes('SYNTHETIC') ? 'verdict-panel-ai' : 'verdict-panel-inconclusive'} p-6 flex flex-wrap items-start justify-between gap-4`}>
             <div className="space-y-1.5 max-w-3xl">
-              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">Video Ruling · {result.id}</div>
-              <h2 className="font-editorial text-4xl text-[#F2EFE9] leading-none">{result.final_verdict}</h2>
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">
+                Video Assessment · {result.id} · AUTHENTICITY: {r.authenticity_status || 'NOT ESTABLISHED'}
+              </div>
+              <h2 className={`font-editorial text-4xl leading-none ${(result.final_verdict || '').includes('SYNTHETIC') || (result.final_verdict || '').includes('DEEPFAKE') ? 'text-[#E09393]' : 'text-[#E0BC7A]'}`}>
+                {result.final_verdict}
+              </h2>
               <p className="text-[13px] text-[#D7D1C8] leading-relaxed pt-1">{result.summary}</p>
             </div>
             <button onClick={exportPdf} className="px-4 py-2 bg-[#1E1B18] border border-[#3C3731] hover:border-[#C96A3A] text-xs font-mono text-[#F2EFE9] inline-flex items-center gap-1.5">
@@ -154,12 +159,14 @@ export function VideoForensicsPage({
             </button>
           </div>
 
+          <ForensicStructurePanel structure={r.forensic_structure} verdict={result.final_verdict} />
+
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-px bg-[#2A2723] border border-[#2A2723] font-mono text-xs">
             {[
               ['Resolution', `${vm.width || '—'}×${vm.height || '—'}`],
               ['Duration', vm.duration_seconds !== undefined ? `${vm.duration_seconds}s` : '—'],
               ['Face Det.', r.face_detector || '—'],
-              ['Frame ViT Score', result.primary_score !== null ? `${(result.primary_score * 100).toFixed(1)}%` : 'N/A'],
+              ['Frame Score (uncal.)', result.primary_score !== null ? `${(result.primary_score * 100).toFixed(1)}%` : 'N/A'],
               ['Hist. Corr.', tc.mean_histogram_correlation ?? '—'],
               ['Susp. Frames', result.status === 'completed' ? `${susp.length}/${frames.length}` : 'N/A (unavailable)'],
             ].map(([k, v]) => (

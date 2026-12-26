@@ -600,7 +600,28 @@ class VideoForensicsService:
             if f["suspicious"] or (f["luminance_delta"] or 0) >= 0.22 or (f["histogram_correlation"] is not None and f["histogram_correlation"] <= 0.45)
         ]
 
-        # Conservative video-level verdict (NEVER flag from 1 single isolated frame!)
+        # Conservative video-level verdict (NEVER flag from 1 single isolated frame,
+        # AND NEVER claim LIKELY REAL VIDEO from absence of detections on a 2D frame-level model!)
+        face_cov = temporal["face_coverage_ratio"]
+        if faces_detected_count == 0:
+            domain_status = "OUT_OF_DOMAIN_NO_FACES"
+            domain_note = (
+                "No faces were detected across sampled frames. dima806 is a 2D face/image deepfake "
+                "classifier — non-face or generative AI videos (Gemini/Veo, Sora, Runway, Kling) fall outside its validated scope."
+            )
+        elif face_cov < 0.50:
+            domain_status = "PARTIAL_DOMAIN_LOW_FACE_COVERAGE"
+            domain_note = (
+                f"Faces were detected in only {faces_detected_count}/{len(sampled_frames)} sampled frames ({face_cov*100:.0f}%). "
+                "Remaining frames were scored full-frame outside the face-deepfake domain."
+            )
+        else:
+            domain_status = "FRAME_LEVEL_FACE_ONLY"
+            domain_note = (
+                f"Faces detected in {faces_detected_count}/{len(sampled_frames)} sampled frames ({face_cov*100:.0f}%), "
+                "but analysis uses 2D frame-level spatial classification ONLY (no 3D temporal / VideoMAE model)."
+            )
+
         if not model_ready or not fake_scores:
             verdict = "INCONCLUSIVE"
             agg_score = None
@@ -608,39 +629,38 @@ class VideoForensicsService:
         else:
             sorted_s = sorted(fake_scores)
             median_score = float(np.median(sorted_s))
-            mean_score = float(np.mean(sorted_s))
             # Trimmed mean reduces sensitivity to single outlier frame
             trimmed = sorted_s[1:-1] if len(sorted_s) >= 5 else sorted_s
             agg_score = round(0.55 * median_score + 0.45 * float(np.mean(trimmed)), 4)
             high_ratio = sum(1 for s in fake_scores if s >= 0.65) / len(fake_scores)
-            low_ratio = sum(1 for s in fake_scores if s <= 0.35) / len(fake_scores)
 
             if len(fake_scores) < 3:
                 verdict = "INCONCLUSIVE"
                 reasoning = (
                     f"Video contained only {len(fake_scores)} readable frame(s) — insufficient temporal "
-                    f"evidence for a reliable verdict (aggregated frame score: {agg_score:.3f})."
+                    f"evidence for any assessment (aggregated frame score: {agg_score:.3f})."
                 )
             elif agg_score >= 0.65 and high_ratio >= 0.50:
-                verdict = "LIKELY DEEPFAKE / MANIPULATED VIDEO"
+                verdict = "SYNTHETIC INDICATORS DETECTED"
                 reasoning = (
-                    f"Sustained synthetic indicators across {int(high_ratio*100)}% of sampled frames "
-                    f"({len(suspicious_frames)}/{len(fake_scores)} frames ≥ 0.65; trimmed-median score {agg_score:.3f}). "
-                    "Note: frame-level classification only — verify suspicious timestamps manually."
+                    f"Elevated frame-level synthetic indicators across {int(high_ratio*100)}% of sampled frames "
+                    f"({len(suspicious_frames)}/{len(fake_scores)} frames >= 0.65; uncalibrated trimmed-median score {agg_score:.3f}). "
+                    "Note: frame-level spatial indicator only — verify suspicious timestamps manually; does not identify the generator."
                 )
-            elif agg_score <= 0.35 and low_ratio >= 0.60 and len(suspicious_frames) <= 1:
-                verdict = "LIKELY REAL VIDEO"
+            elif len(suspicious_frames) == 0 and agg_score <= 0.35:
+                verdict = "INCONCLUSIVE"
                 reasoning = (
-                    f"Low synthetic probability across sampled frames (trimmed-median score {agg_score:.3f}, "
-                    f"{len(suspicious_frames)} isolated suspicious frame(s)). Absence of detections does NOT rule out "
-                    "subtle edits or non-face AI-generated video."
+                    f"No strong synthetic indicators were found in the {len(fake_scores)} sampled frames "
+                    f"(uncalibrated trimmed-median frame score: {agg_score:.3f}, suspicious frames: 0/{len(fake_scores)}). "
+                    "This does NOT establish that the video is authentic or non-AI-generated. "
+                    "Frame-level spatial ViT (dima806) cannot reliably detect modern AI video generators (e.g., Gemini/Veo, Sora, Runway, Kling) or temporal artifacts."
                 )
             else:
                 verdict = "INCONCLUSIVE"
                 reasoning = (
-                    f"Mixed or borderline frame-level signals (trimmed-median score {agg_score:.3f}, "
+                    f"Mixed, borderline, or isolated frame-level signals (uncalibrated trimmed-median score {agg_score:.3f}, "
                     f"{len(suspicious_frames)}/{len(fake_scores)} suspicious frames, score std={score_std}). "
-                    "TRUEPIXEL refuses to flag a video from isolated frames alone."
+                    "Does NOT establish authenticity or deepfake manipulation."
                 )
 
         # Optional 3D spatiotemporal VideoMAE clip inference (separate from frame-level ViT score)
@@ -652,6 +672,36 @@ class VideoForensicsService:
         if agg_score is not None:
             dist = abs(agg_score - 0.5)
             video_conf_tier = "high" if dist >= 0.30 else ("moderate" if dist >= 0.15 else "low")
+
+        forensic_structure = {
+            "overall_assessment": verdict,
+            "authenticity_status": "NOT ESTABLISHED",
+            "model_prediction": (
+                f"Frame-level spatial ViT (dima806 FP32): {len(suspicious_frames)}/{len(fake_scores)} frames flagged >= 65%"
+                if fake_scores
+                else "No frame-level model prediction available"
+            ),
+            "measured_score_label": "Uncalibrated trimmed-median frame-level synthetic score" if agg_score is not None else "Score unavailable",
+            "measured_score_value": agg_score,
+            "domain_status": domain_status,
+            "evidence_observed": [
+                f"{len(sampled_frames)} uniformly sampled frames ({'capped at 6 in 1 GB ONNX mode' if use_onnx_sub else 'standard sampling'}).",
+                f"Suspicious frames (>= 0.65): {len(suspicious_frames)}/{len(fake_scores) if fake_scores else 0}.",
+                f"Face coverage (YuNet): {faces_detected_count}/{len(sampled_frames)} frames ({face_cov*100:.0f}%).",
+                f"Temporal consistency: mean luminance delta={mean_lum_delta}, mean histogram correlation={mean_hist_corr}, abrupt transitions={flicker_events}.",
+            ],
+            "scope_and_limitations": [
+                domain_note,
+                "dima806/deepfake_vs_real_image_detection is a 2D frame-level image classifier, NOT a universal AI-video detector.",
+                "3D spatiotemporal VideoMAE is disabled in this 1 GB runtime.",
+                "Cannot attribute videos to specific generators (e.g., Gemini/Veo, Sora, Runway, Kling).",
+            ],
+            "does_not_establish": [
+                "Zero suspicious frames does NOT prove the video is authentic or non-AI-generated.",
+                "Does NOT rule out Gemini/Veo, Sora, Runway, Kling, Pika, or other modern AI video generators.",
+                "Does NOT rule out edits between sampled frames or audio-visual lip-sync manipulation.",
+            ],
+        }
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         gc.collect()
@@ -680,9 +730,14 @@ class VideoForensicsService:
                 ],
             },
             "final_verdict": verdict,
+            "authenticity_status": "NOT ESTABLISHED",
+            "domain_status": domain_status,
+            "domain_note": domain_note,
+            "score_type": "uncalibrated_frame_level_synthetic_score" if agg_score is not None else "unavailable",
             "video_deepfake_score": agg_score,
             "video_confidence_tier": video_conf_tier,
             "reasoning": reasoning,
+            "forensic_structure": forensic_structure,
             "video_metadata": video_meta,
             "temporal_consistency": temporal,
             "suspicious_frames": suspicious_frames,

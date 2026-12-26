@@ -365,8 +365,40 @@ def _build_multimodal_pdf(data: dict[str, Any], out_path: Path) -> None:
     ]))
     story.append(tbl)
     story.append(Spacer(1, 6))
-    story.append(Paragraph("Assessment Summary", h2_s))
-    story.append(Paragraph(_esc(data.get("summary")), body_s))
+    fs = res.get("forensic_structure") or {}
+    if fs:
+        story.append(Paragraph("Forensic Evidence Summary (6-Part Jury Structure)", h2_s))
+        sval = fs.get("measured_score_value")
+        sval_txt = f"{float(sval)*100:.2f}%" if isinstance(sval, (int, float)) else "N/A"
+        frows = [
+            [Paragraph("<b>1. Overall Assessment</b>", body_s), Paragraph(_esc(fs.get("overall_assessment")), body_s)],
+            [Paragraph("<b>Authenticity Status</b>", body_s), Paragraph(_esc(fs.get("authenticity_status", "NOT ESTABLISHED")), body_s)],
+            [Paragraph("<b>2. Model Prediction</b>", body_s), Paragraph(_esc(fs.get("model_prediction")), body_s)],
+            [Paragraph("<b>3. Measured Score</b>", body_s), Paragraph(f"{_esc(sval_txt)} — {_esc(fs.get('measured_score_label'))}", body_s)],
+            [Paragraph("<b>Domain Status</b>", body_s), Paragraph(_esc(fs.get("domain_status")), body_s)],
+        ]
+        ftbl = Table(frows, colWidths=[52 * mm, 126 * mm])
+        ftbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F4F2EE")),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D2CCC3")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("PADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(ftbl)
+        story.append(Spacer(1, 4))
+        ev_obs = fs.get("evidence_observed") or []
+        if ev_obs:
+            story.append(Paragraph("<b>4. Evidence Actually Observed</b>", body_s))
+            for item in ev_obs:
+                story.append(Paragraph(f"• {_esc(item)}", body_s))
+        dne = fs.get("does_not_establish") or []
+        if dne:
+            story.append(Paragraph("<b>6. What This Result Does NOT Establish</b>", body_s))
+            for item in dne:
+                story.append(Paragraph(f"• {_esc(item)}", body_s))
+    else:
+        story.append(Paragraph("Assessment Summary", h2_s))
+        story.append(Paragraph(_esc(data.get("summary")), body_s))
 
     # Modality-specific plates
     if data["modality"] == "audio":
@@ -392,20 +424,20 @@ def _build_multimodal_pdf(data: dict[str, Any], out_path: Path) -> None:
         susp = res.get("suspicious_frames") or []
         if susp:
             story.append(Paragraph("Suspicious Frame Timestamps", h2_s))
-            srows = [["Frame", "Timestamp (s)", "Score", "Target"]] + [[str(x["frame_index"]), str(x["timestamp_sec"]), str(x["score"]), str(x["target"])] for x in susp]
+            srows = [["Frame", "Timestamp (s)", "Uncalibrated Score", "Target"]] + [[str(x["frame_index"]), str(x["timestamp_sec"]), str(x["score"]), str(x["target"])] for x in susp]
             story.append(Table(srows, colWidths=[30 * mm, 40 * mm, 40 * mm, 60 * mm], style=[("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
         # Embed up to 2 sampled frame thumbnails
         for fr in (res.get("frames") or [])[:2]:
             im = _rl_img(fr.get("thumbnail_rel_path"), max_w=82 * mm, max_h=48 * mm)
             if im:
                 story.append(Spacer(1, 3))
-                story.append(Paragraph(f"Frame {fr['frame_index']} ({fr['timestamp_sec']}s) — Score: {fr.get('deepfake_score')}", body_s))
+                story.append(Paragraph(f"Frame {fr['frame_index']} ({fr['timestamp_sec']}s) — Uncalibrated Score: {fr.get('deepfake_score')}", body_s))
                 story.append(im)
     elif data["modality"] == "generator_attribution":
         ranked = res.get("ranked_predictions") or []
         if ranked:
-            story.append(Paragraph("Ranked Generator Attribution Scores", h2_s))
-            rrows = [["Generator Class", "Raw Label", "Probability"]] + [[r["display_name"], r["raw_class"], f"{r['probability']*100:.2f}%"] for r in ranked]
+            story.append(Paragraph("Ranked Model-Class Scores (Uncalibrated)", h2_s))
+            rrows = [["Model Class", "Raw Label", "Uncalibrated Score"]] + [[r["display_name"], r["raw_class"], f"{r['probability']*100:.2f}%"] for r in ranked]
             story.append(Table(rrows, colWidths=[85 * mm, 40 * mm, 45 * mm], style=[("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")), ("FONTSIZE", (0, 0), (-1, -1), 8)]))
         ev = res.get("supporting_evidence") or []
         if ev:
@@ -413,9 +445,9 @@ def _build_multimodal_pdf(data: dict[str, Any], out_path: Path) -> None:
             for e in ev:
                 story.append(Paragraph(f"<b>{_esc(e['source'])}:</b> {_esc(e['finding'])} ({_esc(e.get('note', ''))})", body_s))
 
-    lims = res.get("limitations") or []
+    lims = fs.get("scope_and_limitations") or res.get("limitations") or []
     if lims:
-        story.append(Paragraph("Methodological Limitations", h2_s))
+        story.append(Paragraph("5. Model Scope & Limitations", h2_s))
         for l in lims:
             story.append(Paragraph(f"• {_esc(l)}", body_s))
 

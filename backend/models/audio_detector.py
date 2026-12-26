@@ -55,6 +55,7 @@ except Exception:
     HAS_IMAGEIO_FFMPEG = False
 
 TARGET_SR = 16000
+MAX_AUDIO_DURATION_SEC = 60.0  # Bound decode + spectrogram RAM safely inside 1 GB containers
 
 
 def _to_rel(path: Path) -> str | None:
@@ -76,33 +77,128 @@ def _get_ffmpeg_exe() -> str | None:
     return None
 
 
-def _load_audio_mono_16k(audio_path: Path) -> tuple[np.ndarray, dict[str, Any]]:
-    """Decode audio into 16 kHz mono float32 in [-1, 1] and extract stream metadata."""
-    samples: np.ndarray | None = None
-    orig_sr = 0
-    orig_channels = 1
-    decoder_used = "unknown"
-
-    # 1. Try soundfile (WAV, FLAC, OGG, AIFF)
+def _probe_audio_info(audio_path: Path) -> tuple[int | None, int | None, float | None]:
+    """Read header metadata WITHOUT decoding the entire file into RAM."""
     if HAS_SOUNDFILE:
         try:
-            data, sr = sf.read(str(audio_path), dtype="float32", always_2d=True)
+            info = sf.info(str(audio_path))
+            return int(info.samplerate), int(info.channels), float(info.duration)
+        except Exception:
+            pass
+    if audio_path.suffix.lower() == ".wav":
+        try:
+            with wave.open(str(audio_path), "rb") as wf:
+                sr = wf.getframerate()
+                ch = wf.getnchannels()
+                nf = wf.getnframes()
+                return int(sr), int(ch), (nf / float(max(1, sr)))
+        except Exception:
+            pass
+    return None, None, None
+
+
+def _load_audio_mono_16k(audio_path: Path, max_duration_sec: float = MAX_AUDIO_DURATION_SEC) -> tuple[np.ndarray, dict[str, Any]]:
+    """Decode bounded (<=60s) 16 kHz mono float32 in [-1, 1] without OOMing 1 GB containers."""
+    samples: np.ndarray | None = None
+    orig_sr, orig_channels, probed_dur = _probe_audio_info(audio_path)
+    orig_sr = int(orig_sr or 0)
+    orig_channels = int(orig_channels or 1)
+    decoder_used = "unknown"
+    ext = audio_path.suffix.lower()
+    truncated = False
+
+    # 1. Prefer streaming FFmpeg for compressed/lossy formats (MP3/M4A/OGG/AAC) —
+    #    handles corrupt trailing ID3/MPEG headers safely and caps output at <=60s mono 16 kHz
+    #    (~1.92 MB float32 max instead of decoding a multi-minute stereo MP3 into RAM!).
+    def _decode_with_ffmpeg() -> tuple[np.ndarray, int, int, float | None]:
+        ff_exe = _get_ffmpeg_exe()
+        if not ff_exe:
+            raise ValueError(
+                f"Cannot decode '{ext}' without ffmpeg codec support. "
+                "Upload WAV/FLAC or ensure imageio-ffmpeg/ffmpeg is installed."
+            )
+        tmp_wav = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                tmp_wav = Path(tf.name)
+            proc = subprocess.run(
+                [
+                    ff_exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                    "-protocol_whitelist", "file,pipe",
+                    "-err_detect", "ignore_err",
+                    "-i", str(audio_path),
+                    "-t", str(int(max_duration_sec)),
+                    "-vn", "-ac", "1", "-ar", str(TARGET_SR),
+                    "-f", "wav", str(tmp_wav),
+                ],
+                capture_output=True,
+                timeout=45,
+            )
+            if proc.returncode != 0 or not tmp_wav.exists() or tmp_wav.stat().st_size <= 44:
+                err_txt = proc.stderr.decode("utf-8", errors="replace").replace(str(audio_path), audio_path.name).replace(str(tmp_wav), "output.wav").strip()[:180]
+                raise ValueError(f"FFmpeg failed to decode audio stream: {err_txt or 'invalid or unsupported format'}")
+            with wave.open(str(tmp_wav), "rb") as wf:
+                sr_out = wf.getframerate()
+                raw = wf.readframes(wf.getnframes())
+            arr_out = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+            return arr_out, sr_out, 1, None
+        finally:
+            if tmp_wav is not None:
+                try:
+                    tmp_wav.unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+    if ext in {".mp3", ".m4a", ".aac", ".ogg", ".wma", ".opus"}:
+        try:
+            samples, decoded_sr, _ch, _ = _decode_with_ffmpeg()
+            if orig_sr <= 0:
+                orig_sr = decoded_sr
+            if probed_dur is not None and probed_dur > max_duration_sec + 0.05:
+                truncated = True
+            elif len(samples) >= int(max_duration_sec * TARGET_SR) - 10:
+                truncated = True
+            decoder_used = "ffmpeg_bounded"
+            decoded_is_16k = (decoded_sr == TARGET_SR)
+        except Exception:
+            samples = None
+            decoded_is_16k = False
+    else:
+        decoded_is_16k = False
+
+    # 2. Bounded soundfile read (WAV, FLAC, OGG) — never reads beyond max_duration_sec!
+    if samples is None and HAS_SOUNDFILE:
+        try:
+            info = sf.info(str(audio_path))
+            orig_sr = int(info.samplerate)
+            orig_channels = int(info.channels)
+            probed_dur = float(info.duration)
+            max_frames = max(1, int(round(orig_sr * max_duration_sec)))
+            if info.frames > max_frames:
+                truncated = True
+            data, sr = sf.read(str(audio_path), frames=max_frames, dtype="float32", always_2d=True)
             orig_sr = int(sr)
             orig_channels = int(data.shape[1])
             samples = data.mean(axis=1)
-            decoder_used = "soundfile"
+            del data
+            decoder_used = "soundfile_bounded"
+            decoded_is_16k = (orig_sr == TARGET_SR)
         except Exception:
             samples = None
 
-    # 2. Fallback to Python stdlib wave (uncompressed PCM WAV)
-    if samples is None and audio_path.suffix.lower() == ".wav":
+    # 3. Bounded stdlib wave fallback (uncompressed PCM WAV)
+    if samples is None and ext == ".wav":
         try:
             with wave.open(str(audio_path), "rb") as wf:
                 orig_channels = wf.getnchannels()
                 orig_sr = wf.getframerate()
                 sampwidth = wf.getsampwidth()
                 nframes = wf.getnframes()
-                raw = wf.readframes(nframes)
+                probed_dur = nframes / float(max(1, orig_sr))
+                max_frames = max(1, int(round(orig_sr * max_duration_sec)))
+                if nframes > max_frames:
+                    truncated = True
+                raw = wf.readframes(min(nframes, max_frames))
             if sampwidth == 2:
                 arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
             elif sampwidth == 1:
@@ -114,66 +210,54 @@ def _load_audio_mono_16k(audio_path: Path) -> tuple[np.ndarray, dict[str, Any]]:
             if orig_channels > 1:
                 arr = arr.reshape(-1, orig_channels).mean(axis=1)
             samples = arr
-            decoder_used = "stdlib_wave"
+            decoder_used = "stdlib_wave_bounded"
+            decoded_is_16k = (orig_sr == TARGET_SR)
         except Exception:
             samples = None
 
-    # 3. Fallback to bundled ffmpeg / system ffmpeg (MP3, M4A, AAC, etc.)
+    # 4. Final FFmpeg fallback for any other format / malformed header
     if samples is None:
-        ff_exe = _get_ffmpeg_exe()
-        if not ff_exe:
-            raise ValueError(
-                f"Cannot decode '{audio_path.suffix}' without ffmpeg or soundfile codec support. "
-                "Upload WAV/FLAC or ensure imageio-ffmpeg/ffmpeg is installed."
-            )
-        tmp_wav = None
-        try:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
-                tmp_wav = Path(tf.name)
-            proc = subprocess.run(
-                [ff_exe, "-y", "-i", str(audio_path), "-ac", "1", "-ar", str(TARGET_SR), "-f", "wav", str(tmp_wav)],
-                capture_output=True,
-                timeout=45,
-            )
-            if proc.returncode != 0:
-                raise ValueError("FFmpeg failed to decode audio stream (invalid or unsupported format).")
-            with wave.open(str(tmp_wav), "rb") as wf:
-                orig_sr = wf.getframerate()
-                orig_channels = wf.getnchannels()
-                raw = wf.readframes(wf.getnframes())
-            samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-            decoder_used = "ffmpeg"
-        finally:
-            if tmp_wav is not None:
-                try:
-                    tmp_wav.unlink(missing_ok=True)
-                except Exception:
-                    pass
+        samples, decoded_sr, _ch, _ = _decode_with_ffmpeg()
+        if orig_sr <= 0:
+            orig_sr = decoded_sr
+        if len(samples) >= int(max_duration_sec * TARGET_SR) - 10:
+            truncated = True
+        decoder_used = "ffmpeg_bounded"
+        decoded_is_16k = (decoded_sr == TARGET_SR)
 
     if samples is None or len(samples) == 0:
         raise ValueError("Audio file contains no decodable samples.")
 
-    orig_duration = len(samples) / float(max(1, orig_sr))
-    # Resample to 16 kHz for Wav2Vec2
-    if orig_sr != TARGET_SR and orig_sr > 0:
+    # Resample to 16 kHz only if not already decoded at 16 kHz by ffmpeg
+    if not decoded_is_16k and orig_sr != TARGET_SR and orig_sr > 0:
         gcd = int(np.gcd(orig_sr, TARGET_SR))
         up = TARGET_SR // gcd
         down = orig_sr // gcd
-        # Limit polyphase factor for weird sample rates
         if up > 200 or down > 200:
             new_len = max(1, int(round(len(samples) * TARGET_SR / orig_sr)))
             samples_16k = signal.resample(samples, new_len).astype(np.float32)
         else:
             samples_16k = signal.resample_poly(samples, up, down).astype(np.float32)
     else:
-        samples_16k = samples.astype(np.float32)
+        samples_16k = samples.astype(np.float32, copy=False)
+
+    # Hard cap in case header mismatch slipped through
+    hard_max = int(max_duration_sec * TARGET_SR)
+    if len(samples_16k) > hard_max:
+        samples_16k = samples_16k[:hard_max]
+        truncated = True
 
     samples_16k = np.clip(samples_16k, -1.0, 1.0)
+    analyzed_duration = len(samples_16k) / float(TARGET_SR)
+    total_duration = probed_dur if (probed_dur is not None and probed_dur >= analyzed_duration) else analyzed_duration
     meta = {
-        "original_sample_rate": orig_sr,
+        "original_sample_rate": orig_sr or TARGET_SR,
         "target_sample_rate": TARGET_SR,
         "original_channels": orig_channels,
-        "duration_seconds": round(orig_duration, 3),
+        "duration_seconds": round(analyzed_duration, 3),
+        "original_duration_seconds": round(total_duration, 3),
+        "truncated_to_max_seconds": bool(truncated),
+        "max_duration_cap_seconds": int(max_duration_sec),
         "sample_count_16k": int(len(samples_16k)),
         "decoder": decoder_used,
     }
@@ -238,7 +322,10 @@ def _render_waveform_and_spectrogram(y: np.ndarray, out_dir: Path, sr: int = TAR
     nper = min(512, max(64, len(y)))
     freqs, times, Sxx = signal.spectrogram(y, fs=sr, nperseg=nper, noverlap=nper // 2)
     sdb = 10.0 * np.log10(np.maximum(Sxx, 1e-10))
-    ax2.pcolormesh(times, freqs / 1000.0, sdb, shading="gouraud", cmap="inferno")
+    # Use imshow (constant memory) instead of vertex-heavy gouraud pcolormesh (OOMs on long clips!)
+    t_end = float(times[-1]) if len(times) else (len(y) / float(sr))
+    f_end = float(freqs[-1] / 1000.0) if len(freqs) else (sr / 2000.0)
+    ax2.imshow(sdb, aspect="auto", origin="lower", extent=[0.0, t_end, 0.0, f_end], cmap="inferno", interpolation="bilinear")
     ax2.set_xlabel("Time (s)", color="#9E978C", fontsize=8)
     ax2.set_ylabel("Freq (kHz)", color="#9E978C", fontsize=8)
     ax2.tick_params(colors="#70695F", labelsize=7)
@@ -247,6 +334,7 @@ def _render_waveform_and_spectrogram(y: np.ndarray, out_dir: Path, sr: int = TAR
     plt.tight_layout(pad=0.6)
     fig2.savefig(spec_path, facecolor="#11100E")
     plt.close(fig2)
+    del Sxx, sdb
 
     return wave_path, spec_path
 
@@ -509,11 +597,49 @@ class AudioForensicsService:
             else ("inconclusive_input" if (is_silent or too_short) else "partial_model_unavailable")
         )
 
+        if audio_meta.get("truncated_to_max_seconds"):
+            reasoning += f" (Analyzed first {int(audio_meta['max_duration_cap_seconds'])}s of {audio_meta['original_duration_seconds']}s recording to stay within 1 GB container memory.)"
+
+        forensic_structure = {
+            "overall_assessment": verdict,
+            "authenticity_status": "NOT ESTABLISHED",
+            "model_prediction": (
+                f"{active_model_name} ({engine_used})"
+                if engine_used
+                else "No acoustic classifier verdict produced"
+            ),
+            "measured_score_label": (
+                "Uncalibrated AASIST lab spoof score (ASVspoof2019-trained — NOT real-world probability)"
+                if engine_used == "aasist_onnx"
+                else ("Aggregated Wav2Vec2 synthetic score" if engine_used == "wav2vec2_v2" else "Score unavailable")
+            ),
+            "measured_score_value": agg_score,
+            "domain_status": "LAB_BENCHMARK_MODEL" if engine_used == "aasist_onnx" else ("INPUT_INSUFFICIENT" if (is_silent or too_short) else "MODEL_UNAVAILABLE"),
+            "evidence_observed": [
+                f"Decoded via {audio_meta['decoder']}: {audio_meta['duration_seconds']}s analyzed @ 16 kHz mono (orig {audio_meta['original_sample_rate']} Hz, {audio_meta['original_channels']} ch).",
+                f"Acoustic features: RMS={acoustic['rms_energy']}, peak={acoustic['peak_amplitude']}, silence={acoustic['silence_ratio']*100:.1f}%, centroid={acoustic['spectral_centroid_hz']} Hz.",
+                f"Windows scored: {len([s for s in active_segments if s.get('synthetic_score') is not None])}, flagged (>= 0.65): {len(active_suspicious)}.",
+                *( [f"Recording exceeded 60s cap; analyzed first 60s of {audio_meta['original_duration_seconds']}s."] if audio_meta.get("truncated_to_max_seconds") else [] ),
+            ],
+            "scope_and_limitations": [
+                domain_caveat,
+                "AASIST published EER: 0.83% ASVspoof2019_LA (lab) vs. 12.35% ASVspoof2021_LA vs. 43.01% InTheWild vs. 46.02% DeepVoice.",
+                "Never uses speech-to-text transcripts (Whisper/ASR) as authenticity evidence.",
+                "Very short (<0.8s), silent, heavily compressed, or music-only clips yield INCONCLUSIVE.",
+            ],
+            "does_not_establish": [
+                "Does NOT prove that a recording is authentic human speech or definitively AI-generated.",
+                "Does NOT reliably detect all modern zero-shot voice cloners, telephony codecs, or AI-generated music.",
+                "Segments past 60s (if truncated) were not analyzed in this pass.",
+            ],
+        }
+
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         gc.collect()
         return {
             "status": final_status,
             "engine_used": engine_used,
+            "authenticity_status": "NOT ESTABLISHED",
             "model_name": active_model_name,
             "model_version": active_model_version,
             "weight_source": active_weight_source,
@@ -522,6 +648,7 @@ class AudioForensicsService:
             "synthetic_audio_score": agg_score,
             "reasoning": reasoning,
             "domain_caveat": domain_caveat,
+            "forensic_structure": forensic_structure,
             "aasist_onnx": aasist_res,
             "audio_metadata": audio_meta,
             "acoustic_features": acoustic,

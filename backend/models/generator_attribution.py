@@ -41,26 +41,53 @@ SUPPORTED_GENERATOR_LABELS = {
 }
 
 UNSUPPORTED_GENERATORS = [
+    "Google Gemini / Veo / Imagen (not represented in NYUAD-ComNets checkpoint)",
     "Midjourney (not represented in NYUAD-ComNets checkpoint)",
-    "Google Imagen (not represented in NYUAD-ComNets checkpoint)",
     "FLUX (not represented in NYUAD-ComNets checkpoint)",
-    "Adobe Firefly / Ideogram / newer proprietary models",
+    "Adobe Firefly / Ideogram / Sora / Grok / newer proprietary models",
 ]
 
 METADATA_GENERATOR_MAP = {
     "dall-e": "OpenAI DALL-E",
     "dalle": "OpenAI DALL-E",
     "openai": "OpenAI DALL-E",
+    "gpt-image": "OpenAI DALL-E / GPT-Image",
     "stable diffusion": "Stable Diffusion",
     "automatic1111": "Stable Diffusion",
     "comfyui": "Stable Diffusion / FLUX (workflow metadata)",
     "invokeai": "Stable Diffusion",
     "fooocus": "Stable Diffusion",
     "midjourney": "Midjourney",
+    "gemini": "Google Gemini",
+    "veo": "Google Veo",
     "imagen": "Google Imagen",
+    "synthid": "Google SynthID / Gemini",
     "flux": "FLUX",
     "firefly": "Adobe Firefly",
+    "ideogram": "Ideogram",
+    "sora": "OpenAI Sora",
+    "runway": "Runway",
+    "kling": "Kling AI",
+    "grok": "xAI Grok",
+    "leonardo": "Leonardo AI",
 }
+
+UNSUPPORTED_HINT_KEYWORDS = (
+    "Midjourney",
+    "Google Gemini",
+    "Google Veo",
+    "Google Imagen",
+    "Google SynthID / Gemini",
+    "FLUX",
+    "Adobe Firefly",
+    "Ideogram",
+    "OpenAI Sora",
+    "Runway",
+    "Kling AI",
+    "xAI Grok",
+    "Leonardo AI",
+    "OpenAI DALL-E / GPT-Image",
+)
 
 CONFIDENCE_THRESHOLD = 0.62
 
@@ -339,34 +366,64 @@ class GeneratorAttributionDetector:
         ranked.sort(key=lambda r: r["probability"], reverse=True)
         top = ranked[0]
 
-        unsupported_hint = any(
-            h in ("Midjourney", "Google Imagen", "FLUX", "Adobe Firefly")
-            for h in meta_hints
-        )
+        unsupported_hint = any(h in UNSUPPORTED_HINT_KEYWORDS for h in meta_hints)
+        pred_class_upper = SUPPORTED_GENERATOR_LABELS.get(top["raw_class"], top["raw_class"].upper()).replace(" (Model Class)", "").upper()
 
         if top["probability"] < CONFIDENCE_THRESHOLD:
             pred_gen = "UNKNOWN / INCONCLUSIVE"
+            domain_status = "AMBIGUOUS_LOW_SCORE"
             explanation = (
-                f"Top model class '{top['display_name']}' reached only {top['probability']*100:.1f}% "
-                f"(below {CONFIDENCE_THRESHOLD*100:.0f}% attribution threshold). Returning UNKNOWN / INCONCLUSIVE "
-                "rather than forcing an unreliable generator attribution."
+                f"Top model class '{top['display_name']}' reached an uncalibrated score of only {top['probability']*100:.1f}% "
+                f"(below {CONFIDENCE_THRESHOLD*100:.0f}% threshold). Returning UNKNOWN / INCONCLUSIVE — authenticity is NOT established."
             )
-        elif unsupported_hint and top["raw_class"] != "real":
+        elif unsupported_hint:
             pred_gen = "UNKNOWN / INCONCLUSIVE"
+            domain_status = "OUT_OF_DOMAIN_UNSUPPORTED_GENERATOR"
             explanation = (
-                f"Model leaned toward '{top['display_name']}' ({top['probability']*100:.1f}%), "
-                f"but metadata references unsupported generator(s) ({', '.join(meta_hints)}). "
-                "Because the pretrained attribution model only knows DALL-E, Stable Diffusion, and Real, "
-                "the final attribution is marked UNKNOWN / INCONCLUSIVE."
+                f"Metadata references unsupported generator(s) ({', '.join(meta_hints)}). "
+                f"The 3-class checkpoint ONLY covers DALL-E, Stable Diffusion, and Real — unseen generators (such as Gemini, Veo, Imagen, Midjourney, FLUX) "
+                f"can be misclassified as '{pred_class_upper}' ({top['probability']*100:.1f}% uncalibrated). Final assessment is UNKNOWN / INCONCLUSIVE."
+            )
+        elif top["raw_class"] == "real":
+            pred_gen = "UNKNOWN / INCONCLUSIVE"
+            domain_status = "CLOSED_3_CLASS_REAL_NOT_VERIFIED"
+            explanation = (
+                f"Model predicted class '{pred_class_upper}' with an uncalibrated model-class score of {top['probability']*100:.1f}%. "
+                "This does NOT establish that the image is authentic. This closed 3-class checkpoint only knows OpenAI DALL-E, Stable Diffusion, and Real — "
+                "unseen generators (Gemini, Midjourney, FLUX, Imagen, Firefly) are frequently assigned to the REAL / NON-SYNTHETIC class."
             )
         else:
             pred_gen = top["display_name"]
+            domain_status = "CANDIDATE_MATCH_UNVERIFIED_3_CLASS"
             explanation = (
-                f"Pretrained ViT attribution model ranked '{top['display_name']}' highest at "
-                f"{top['probability']*100:.1f}%. Note: this model ONLY distinguishes OpenAI DALL-E, "
-                "Stable Diffusion, and Real images — unseen generators (Midjourney, Imagen, FLUX) "
-                "can be misclassified into one of these three classes."
+                f"3-class ViT checkpoint ranked '{top['display_name']}' highest with an uncalibrated model-class score of "
+                f"{top['probability']*100:.1f}%. Treat this as an unverified candidate attribution only: unseen generators "
+                "(Gemini, Midjourney, Imagen, FLUX) can still map into this class, and authenticity is NOT established."
             )
+
+        forensic_structure = {
+            "overall_assessment": pred_gen,
+            "authenticity_status": "NOT ESTABLISHED",
+            "model_prediction": f"{pred_class_upper} (3-class checkpoint: DALL-E / Stable Diffusion / Real)",
+            "measured_score_label": "Uncalibrated model-class score (softmax logit share — NOT calibrated certainty)",
+            "measured_score_value": top["probability"],
+            "domain_status": domain_status,
+            "evidence_observed": [
+                f"Model raw class ranking: " + ", ".join(f"{r['display_name']} {r['probability']*100:.1f}%" for r in ranked) + ".",
+                *(f"{e['source']}: {e['finding']}" for e in evidence),
+            ],
+            "scope_and_limitations": [
+                "Closed 3-class checkpoint trained ONLY on OpenAI DALL-E, Stable Diffusion, and Real images.",
+                "Temperature/Platt calibration has NOT been validated for this checkpoint; softmax values are uncalibrated model scores.",
+                "Unseen generators (Google Gemini, Veo, Imagen, Midjourney, FLUX, Firefly, Sora) are outside its training scope.",
+                "Separate forensic task from binary AI detection (CommFor-384) and image manipulation detection (CASIA V2).",
+            ],
+            "does_not_establish": [
+                "A high REAL / NON-SYNTHETIC score does NOT establish that the image is authentic or photograph-origin.",
+                "Does NOT rule out Gemini, Midjourney, FLUX, Imagen, or other generators outside the 3 training classes.",
+                "Missing EXIF/C2PA metadata is normal after messaging/social-media export and does NOT prove AI generation or authenticity.",
+            ],
+        }
 
         return {
             "status": "completed",
@@ -377,7 +434,11 @@ class GeneratorAttributionDetector:
             "weight_source": f"https://huggingface.co/{self.repo_id}",
             "license": "Apache-2.0",
             "predicted_generator": pred_gen,
+            "predicted_class": pred_class_upper,
             "predicted_raw_class": top["raw_class"],
+            "authenticity_status": "NOT ESTABLISHED",
+            "domain_status": domain_status,
+            "score_type": "uncalibrated_model_class_score",
             "confidence": top["probability"],
             "threshold_used": CONFIDENCE_THRESHOLD,
             "ranked_predictions": ranked,
@@ -387,6 +448,7 @@ class GeneratorAttributionDetector:
             "supporting_evidence": evidence,
             "unsupported_generators": UNSUPPORTED_GENERATORS,
             "explanation": explanation,
+            "forensic_structure": forensic_structure,
             "limitations": self.metadata_dict()["limitations"],
             "inference_ms": elapsed_ms,
         }

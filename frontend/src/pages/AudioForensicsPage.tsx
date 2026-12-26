@@ -1,9 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { AudioLines, Download, Loader2, ScanLine, UploadCloud } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ForensicStructurePanel } from '../components/ForensicStructurePanel';
 import { InlineAlert, SectionHeader } from '../components/ShellComponents';
 import { api } from '../services/api';
 import type { MultimodalCase } from '../types/forensics';
+
+const ALLOWED_AUDIO_EXTS = ['.wav', '.mp3', '.m4a', '.flac', '.ogg'];
+const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
 
 export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -14,6 +18,19 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
   const [result, setResult] = useState<MultimodalCase | null>(null);
 
   const stageFile = (f: File) => {
+    const lower = f.name.toLowerCase();
+    if (!ALLOWED_AUDIO_EXTS.some((ext) => lower.endsWith(ext))) {
+      setError(`Unsupported audio format. Allowed: ${ALLOWED_AUDIO_EXTS.join(', ').toUpperCase()}.`);
+      return;
+    }
+    if (f.size === 0) {
+      setError('Selected audio file is empty (0 bytes).');
+      return;
+    }
+    if (f.size > MAX_AUDIO_BYTES) {
+      setError(`Audio file exceeds 30 MB limit (${(f.size / (1024 * 1024)).toFixed(1)} MB).`);
+      return;
+    }
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setFile(f);
     setPreviewUrl(URL.createObjectURL(f));
@@ -116,10 +133,10 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
 
       {result && (
         <div className="space-y-6">
-          <div className={`${(result.final_verdict || '').includes('SYNTHETIC') || (result.final_verdict || '').includes('SPOOFED') ? 'verdict-panel-ai' : (result.final_verdict || '').includes('HUMAN') || (result.final_verdict || '').includes('BONA FIDE') ? 'verdict-panel-real' : 'verdict-panel-inconclusive'} p-6 flex flex-wrap items-start justify-between gap-4`}>
+          <div className={`${(result.final_verdict || '').includes('SYNTHETIC') || (result.final_verdict || '').includes('SPOOFED') ? 'verdict-panel-ai' : 'verdict-panel-inconclusive'} p-6 flex flex-wrap items-start justify-between gap-4`}>
             <div className="space-y-1.5 max-w-3xl">
               <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">
-                Audio Ruling · {result.id}{r.engine_used ? ` · ${r.engine_used.toUpperCase()}` : ''}
+                Audio Assessment · {result.id}{r.engine_used ? ` · ${r.engine_used.toUpperCase()}` : ''} · AUTHENTICITY: {r.authenticity_status || 'NOT ESTABLISHED'}
               </div>
               <h2 className="font-editorial text-4xl text-[#F2EFE9] leading-none">{result.final_verdict}</h2>
               <p className="text-[13px] text-[#D7D1C8] leading-relaxed pt-1">{result.summary}</p>
@@ -128,6 +145,8 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
               <Download className="w-3.5 h-3.5 text-[#C96A3A]" /> PDF Report
             </button>
           </div>
+
+          <ForensicStructurePanel structure={r.forensic_structure} verdict={result.final_verdict} />
 
           {r.aasist_onnx && r.aasist_onnx.status === 'completed' && (
             <div className="bg-[#1B1711] border border-[#C48F3F]/35 p-4 space-y-2 text-xs">
@@ -183,7 +202,7 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
 
           {segChart.length > 0 && (
             <div className="lab-panel p-5 space-y-3">
-              <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">Segment-Level Synthetic Probability (4s Windows)</div>
+              <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">Segment-Level Uncalibrated Spoof Score (4s Windows)</div>
               <div className="h-48">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={segChart} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
