@@ -1,0 +1,16 @@
+{
+  "method": "temperature_scaling",
+  "fit_split": "validation_only_grouped",
+  "test_set_used": false,
+  "temperature_T": 1.4713,
+  "val_ece_before": 0.0948,
+  "val_ece_after": 0.0811,
+  "test_ece_before": 0.0857,
+  "test_ece_after": 0.0674,
+  "test_brier_before": 0.1919,
+  "test_brier_after": 0.1872,
+  "test_nll_before": 0.5645,
+  "test_nll_after": 0.549,
+  "model_version": "casia2-efficientnet_b0-grouped-v2-20261226",
+  "arch": "efficientnet_b0"
+}

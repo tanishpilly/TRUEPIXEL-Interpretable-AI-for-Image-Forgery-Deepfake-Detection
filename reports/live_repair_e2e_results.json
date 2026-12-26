@@ -1,0 +1,238 @@
+{
+  "rows": [
+    {
+      "case": "A_casia_authentic",
+      "size": [
+        384,
+        256
+      ],
+      "format": "JPEG",
+      "verdict": "REAL IMAGE",
+      "expected": "REAL IMAGE",
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.3202,
+      "primary_ai_raw_score": 0.0057,
+      "commfor_domain_status": "caution_upscaled",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "authentic",
+      "casia_score": 0.1031,
+      "uncertainty_level": "low",
+      "sha256_prefix": "7a408b28ba87e057"
+    },
+    {
+      "case": "A_casia_auth_q65",
+      "size": [
+        384,
+        256
+      ],
+      "format": "JPEG",
+      "verdict": "REAL IMAGE",
+      "expected": null,
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.1964,
+      "primary_ai_raw_score": 0.0015,
+      "commfor_domain_status": "caution_upscaled",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "authentic",
+      "casia_score": 0.132,
+      "uncertainty_level": "low",
+      "sha256_prefix": "98017952a0c14750"
+    },
+    {
+      "case": "B_casia_splicing",
+      "size": [
+        800,
+        521
+      ],
+      "format": "PNG",
+      "verdict": "REAL IMAGE",
+      "expected": "REAL IMAGE",
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.2728,
+      "primary_ai_raw_score": 0.0036,
+      "commfor_domain_status": "in_domain",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "tampered",
+      "casia_score": 0.8676,
+      "uncertainty_level": "moderate",
+      "sha256_prefix": "dd9cc891a12a73ec"
+    },
+    {
+      "case": "C_casia_copymove",
+      "size": [
+        800,
+        521
+      ],
+      "format": "PNG",
+      "verdict": "REAL IMAGE",
+      "expected": "REAL IMAGE",
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.1646,
+      "primary_ai_raw_score": 0.001,
+      "commfor_domain_status": "in_domain",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "tampered",
+      "casia_score": 0.8124,
+      "uncertainty_level": "moderate",
+      "sha256_prefix": "46b8ebb17f9e777e"
+    },
+    {
+      "case": "D_cifake_real_32",
+      "size": [
+        32,
+        32
+      ],
+      "format": "JPEG",
+      "verdict": "REAL IMAGE",
+      "expected": "REAL IMAGE",
+      "passed": true,
+      "primary_ai_detector": "ai_generated_detector",
+      "primary_ai_model_version": "cifake-resnet32-v1-20261226",
+      "primary_ai_score": 0.0032,
+      "primary_ai_raw_score": 0.0037,
+      "commfor_domain_status": "out_of_domain_upscaled",
+      "cifake_domain_status": "in_domain",
+      "manipulation_status": "out_of_domain",
+      "casia_score": 0.3531,
+      "uncertainty_level": "moderate",
+      "sha256_prefix": "21da8beb21010816"
+    },
+    {
+      "case": "E_cifake_fake_32",
+      "size": [
+        32,
+        32
+      ],
+      "format": "JPEG",
+      "verdict": "AI-GENERATED IMAGE",
+      "expected": "AI-GENERATED IMAGE",
+      "passed": true,
+      "primary_ai_detector": "ai_generated_detector",
+      "primary_ai_model_version": "cifake-resnet32-v1-20261226",
+      "primary_ai_score": 0.9983,
+      "primary_ai_raw_score": 0.998,
+      "commfor_domain_status": "out_of_domain_upscaled",
+      "cifake_domain_status": "in_domain",
+      "manipulation_status": "out_of_domain",
+      "casia_score": 0.1669,
+      "uncertainty_level": "moderate",
+      "sha256_prefix": "209eb4ca7aee5faf"
+    },
+    {
+      "case": "F_casia_ambiguous",
+      "size": [
+        637,
+        387
+      ],
+      "format": "JPEG",
+      "verdict": "REAL IMAGE",
+      "expected": "REAL IMAGE",
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.1487,
+      "primary_ai_raw_score": 0.0008,
+      "commfor_domain_status": "in_domain",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "borderline",
+      "casia_score": 0.5082,
+      "uncertainty_level": "low",
+      "sha256_prefix": "07abc12e8d306058"
+    },
+    {
+      "case": "USER_WhatsApp_2.32",
+      "size": [
+        728,
+        1600
+      ],
+      "format": "JPEG",
+      "verdict": "REAL IMAGE",
+      "expected": null,
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.0245,
+      "primary_ai_raw_score": 0.0,
+      "commfor_domain_status": "in_domain_center_crop_note",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "borderline",
+      "casia_score": 0.5314,
+      "uncertainty_level": "low",
+      "sha256_prefix": "e0e492494674a519"
+    },
+    {
+      "case": "USER_WhatsApp_2.29",
+      "size": [
+        900,
+        1600
+      ],
+      "format": "JPEG",
+      "verdict": "INCONCLUSIVE",
+      "expected": null,
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.6102,
+      "primary_ai_raw_score": 0.0607,
+      "commfor_domain_status": "in_domain_center_crop_note",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "borderline",
+      "casia_score": 0.5815,
+      "uncertainty_level": "high",
+      "sha256_prefix": "34926dd3af714328"
+    },
+    {
+      "case": "USER_test1_png",
+      "size": [
+        1197,
+        1314
+      ],
+      "format": "PNG",
+      "verdict": "AI-GENERATED IMAGE",
+      "expected": null,
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.8375,
+      "primary_ai_raw_score": 0.4175,
+      "commfor_domain_status": "in_domain",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "borderline",
+      "casia_score": 0.417,
+      "uncertainty_level": "low",
+      "sha256_prefix": "e3fb2f8585325e1f"
+    },
+    {
+      "case": "USER_dbms_poster",
+      "size": [
+        1024,
+        1536
+      ],
+      "format": "JPEG",
+      "verdict": "INCONCLUSIVE",
+      "expected": null,
+      "passed": true,
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_model_version": "commfor-vit-s16-384-cvpr2025-platt-v1",
+      "primary_ai_score": 0.6169,
+      "primary_ai_raw_score": 0.064,
+      "commfor_domain_status": "in_domain",
+      "cifake_domain_status": "out_of_domain_downscaled",
+      "manipulation_status": "borderline",
+      "casia_score": 0.6268,
+      "uncertainty_level": "high",
+      "sha256_prefix": "53633aca3b6396db"
+    }
+  ],
+  "failures": 0,
+  "invalid_http_status": 400,
+  "pdf_bytes": 1744219
+}

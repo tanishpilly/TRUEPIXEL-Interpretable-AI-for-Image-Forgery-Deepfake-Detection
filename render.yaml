@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: truepixel-backend
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: truepixel-data
+      mountPath: /var/data
+      sizeGB: 2
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: TRUEPIXEL_RUNTIME_DIR
+        value: /var/data/runtime
+      - key: TRUEPIXEL_SAMPLES_DIR
+        value: /app/runtime/samples
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false

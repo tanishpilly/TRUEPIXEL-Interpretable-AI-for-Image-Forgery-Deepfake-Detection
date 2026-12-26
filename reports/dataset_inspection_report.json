@@ -1,0 +1,190 @@
+{
+  "generated_at": "2026-12-26T06:04:16.125636+00:00",
+  "project_root": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL",
+  "datasets": {
+    "casia2": {
+      "name": "CASIA 2.0",
+      "archive_path": "C:\\Users\\Tanish Chandra Pilly\\Downloads\\archive (5).zip",
+      "exists": true,
+      "format": "ZIP",
+      "archive_size_bytes": 2745530246,
+      "is_valid_zip": true,
+      "crc_check_passed": true,
+      "crc_bad_entry": null,
+      "total_entries": 17740,
+      "folder_entry_counts": {
+        "CASIA2/Au": 7492,
+        "CASIA2/CASIA 2 Groundtruth": 5123,
+        "CASIA2/Tp": 5125
+      },
+      "extension_counts": {
+        ".jpg": 9501,
+        ".png": 5123,
+        ".tif": 3059,
+        ".bmp": 54,
+        ".db": 2,
+        ".txt": 1
+      },
+      "uncompressed_size_bytes": 3519098173,
+      "extracted": true,
+      "extract_dir": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CASIA2",
+      "unsafe_entries": [],
+      "audit": {
+        "authentic": {
+          "found": true,
+          "path": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CASIA2\\CASIA2\\Au",
+          "label": "authentic",
+          "valid_images": 7491,
+          "corrupt_count": 0,
+          "corrupt_samples": [],
+          "non_image_files": [
+            "Thumbs.db"
+          ],
+          "extensions": {
+            ".jpg": 7437,
+            ".bmp": 54
+          },
+          "color_modes": {
+            "RGB": 7491
+          },
+          "width_min_median_max": [
+            160,
+            384,
+            900
+          ],
+          "height_min_median_max": [
+            160,
+            256,
+            901
+          ]
+        },
+        "tampered": {
+          "found": true,
+          "path": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CASIA2\\CASIA2\\Tp",
+          "label": "tampered",
+          "valid_images": 5123,
+          "corrupt_count": 0,
+          "corrupt_samples": [],
+          "non_image_files": [
+            "_list.txt",
+            "Thumbs.db"
+          ],
+          "extensions": {
+            ".tif": 3059,
+            ".jpg": 2064
+          },
+          "color_modes": {
+            "RGB": 5123
+          },
+          "width_min_median_max": [
+            160,
+            384,
+            900
+          ],
+          "height_min_median_max": [
+            160,
+            256,
+            901
+          ]
+        },
+        "ground_truth_masks": {
+          "found": true,
+          "path": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CASIA2\\CASIA2\\CASIA 2 Groundtruth",
+          "label": "ground_truth_mask",
+          "valid_images": 5123,
+          "corrupt_count": 0,
+          "corrupt_samples": [],
+          "non_image_files": [],
+          "extensions": {
+            ".png": 5123
+          },
+          "color_modes": {
+            "L": 2464,
+            "RGB": 1583,
+            "RGBA": 1076
+          },
+          "width_min_median_max": [
+            160,
+            384,
+            900
+          ],
+          "height_min_median_max": [
+            160,
+            256,
+            901
+          ]
+        },
+        "tampered_with_matching_mask": 4981,
+        "tampered_without_mask": 142,
+        "tampered_without_mask_samples": [
+          "Tp_D_CNN_M_N_arc00086_arc00086_00306.tif",
+          "Tp_D_CNN_M_N_ind00091_ind00091_10647.jpg",
+          "Tp_D_CNN_M_N_ind00091_ind00091_10648.jpg",
+          "Tp_D_CNN_M_N_nat00077_nat00077_10574.jpg",
+          "Tp_D_CNN_M_N_nat00089_nat00089_10576.jpg",
+          "Tp_D_CNN_M_N_nat00090_nat00090_10575.jpg",
+          "Tp_D_CNN_M_N_pla00042_pla00042_10976.jpg",
+          "Tp_D_CNN_S_B_cha00025_cha00025_00345.tif",
+          "Tp_D_CNN_S_N_arc00020_arc00020_00240.tif",
+          "Tp_D_CNN_S_N_cha10122_nat00059_12169.jpg",
+          "Tp_D_CNN_S_N_cha10122_nat10124_12167.jpg",
+          "Tp_D_CNN_S_N_cha10122_nat10139_12166.jpg",
+          "Tp_D_CNN_S_N_nat00035_nat00035_00649.tif",
+          "Tp_D_CNN_S_N_nat00060_nat00060_00667.tif",
+          "Tp_D_CNN_S_N_txt00051_txt00051_10376.tif"
+        ],
+        "tampered_type_breakdown": {
+          "splicing_Tp_D": 1849,
+          "copy_move_Tp_S": 3274
+        },
+        "class_balance": {
+          "authentic_ratio": 0.5939,
+          "tampered_ratio": 0.4061
+        }
+      },
+      "errors": []
+    },
+    "genimage": {
+      "name": "GenImage (imagenet_glide)",
+      "segment_path": "C:\\Users\\Tanish Chandra Pilly\\Downloads\\imagenet_glide-009.z01",
+      "exists": true,
+      "format": "Spanned/Multipart ZIP Segment (.z01)",
+      "segment_size_bytes": 3221225472,
+      "magic_hex": "504b0708504b0304",
+      "is_spanned_zip_segment": true,
+      "companion_segments_found": [],
+      "has_final_zip_archive": false,
+      "has_eocd_in_tail": false,
+      "archive_complete": false,
+      "extracted": false,
+      "sample_local_entries": [
+        {
+          "name": "imagenet_glide/",
+          "method": 0,
+          "comp_size": 0,
+          "uncomp_size": 0
+        },
+        {
+          "name": "imagenet_glide/train/",
+          "method": 0,
+          "comp_size": 0,
+          "uncomp_size": 0
+        },
+        {
+          "name": "imagenet_glide/train/ai/",
+          "method": 0,
+          "comp_size": 0,
+          "uncomp_size": 0
+        },
+        {
+          "name": "imagenet_glide/train/ai/GLIDE_1000_200_00_000_glide_00000.png",
+          "method": 8,
+          "comp_size": 71590,
+          "uncomp_size": 71575
+        }
+      ],
+      "status": "incomplete_multipart_archive",
+      "notes": "Found only segment 1 (.z01, exactly 3.00 GiB) with PK\\x07\\x08 spanned signature and no End-of-Central-Directory record. Companion segments (.z02, ..., .zip) are missing. Preserved original file untouched; extraction skipped."
+    }
+  }
+}

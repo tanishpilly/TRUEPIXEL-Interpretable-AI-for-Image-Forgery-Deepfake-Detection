@@ -1,0 +1,171 @@
+{
+  "generated_at": "2026-12-26T09:45:19.708369+00:00",
+  "models": {
+    "cifake": {
+      "version": "cifake-resnet32-v1-20261226",
+      "arch": "CifakeResNet32 (32x32)",
+      "domain": "CIFAR-10 vs SD v1.4 (32x32)"
+    },
+    "commfor_384": {
+      "repo": "OwensLab/commfor-model-384",
+      "arch": "ViT-S/16 @ 384 (CVPR 2025)",
+      "license": "MIT",
+      "domain": "Multi-generator (thousands of GANs/diffusion, high-res)"
+    }
+  },
+  "showcase": [
+    {
+      "name": "A_casia_auth (384x256, real photo)",
+      "size": [
+        384,
+        256
+      ],
+      "true_ai_label": 0,
+      "cifake_p_ai": 0.0407,
+      "cifake_ms": 9.0,
+      "commfor384_p_ai": 0.0171,
+      "commfor384_ms": 124.9
+    },
+    {
+      "name": "B_casia_splice (800x521, edited real)",
+      "size": [
+        800,
+        521
+      ],
+      "true_ai_label": 0,
+      "cifake_p_ai": 0.008,
+      "cifake_ms": 5.9,
+      "commfor384_p_ai": 0.0019,
+      "commfor384_ms": 119.9
+    },
+    {
+      "name": "C_casia_copymove (800x521, edited real)",
+      "size": [
+        800,
+        521
+      ],
+      "true_ai_label": 0,
+      "cifake_p_ai": 0.0062,
+      "cifake_ms": 4.9,
+      "commfor384_p_ai": 0.0009,
+      "commfor384_ms": 111.3
+    },
+    {
+      "name": "D_cifake_real (32x32, real CIFAR-10)",
+      "size": [
+        32,
+        32
+      ],
+      "true_ai_label": 0,
+      "cifake_p_ai": 0.0032,
+      "cifake_ms": 4.1,
+      "commfor384_p_ai": 0.8068,
+      "commfor384_ms": 113.9
+    },
+    {
+      "name": "E_cifake_fake (32x32, SD v1.4 AI)",
+      "size": [
+        32,
+        32
+      ],
+      "true_ai_label": 1,
+      "cifake_p_ai": 0.9983,
+      "cifake_ms": 3.8,
+      "commfor384_p_ai": 0.4284,
+      "commfor384_ms": 102.3
+    },
+    {
+      "name": "F_casia_ambig (637x387, edited real)",
+      "size": [
+        637,
+        387
+      ],
+      "true_ai_label": 0,
+      "cifake_p_ai": 0.6741,
+      "cifake_ms": 5.6,
+      "commfor384_p_ai": 0.0005,
+      "commfor384_ms": 113.1
+    },
+    {
+      "name": "USER_WhatsApp_2.32 (728x1600)",
+      "size": [
+        728,
+        1600
+      ],
+      "true_ai_label": null,
+      "cifake_p_ai": 0.2778,
+      "cifake_ms": 9.4,
+      "commfor384_p_ai": 0.0,
+      "commfor384_ms": 114.1
+    },
+    {
+      "name": "USER_WhatsApp_2.29 (900x1600)",
+      "size": [
+        900,
+        1600
+      ],
+      "true_ai_label": null,
+      "cifake_p_ai": 0.7361,
+      "cifake_ms": 11.1,
+      "commfor384_p_ai": 0.0016,
+      "commfor384_ms": 116.6
+    },
+    {
+      "name": "USER_test1.png (1197x1314)",
+      "size": [
+        1197,
+        1314
+      ],
+      "true_ai_label": null,
+      "cifake_p_ai": 0.0642,
+      "cifake_ms": 11.5,
+      "commfor384_p_ai": 0.7543,
+      "commfor384_ms": 133.8
+    },
+    {
+      "name": "USER_dbms_poster (1024x1536)",
+      "size": [
+        1024,
+        1536
+      ],
+      "true_ai_label": null,
+      "cifake_p_ai": 0.0075,
+      "cifake_ms": 11.6,
+      "commfor384_p_ai": 0.0027,
+      "commfor384_ms": 135.7
+    }
+  ],
+  "suite_A_cifake_32x32_n60": {
+    "cifake": {
+      "n": 60,
+      "accuracy": 0.95,
+      "precision": 0.9355,
+      "recall": 0.9667,
+      "f1": 0.9508,
+      "roc_auc": 0.9867,
+      "ece_10bin": 0.0321,
+      "brier": 0.0462,
+      "avg_inference_ms_cpu": 4.6
+    },
+    "commfor_384": {
+      "n": 60,
+      "accuracy": 0.5833,
+      "precision": 0.6316,
+      "recall": 0.4,
+      "f1": 0.4898,
+      "roc_auc": 0.6244,
+      "ece_10bin": 0.3592,
+      "brier": 0.3538,
+      "avg_inference_ms_cpu": 115.1
+    }
+  },
+  "suite_B_casia_authentic_highres_n30_real_only": {
+    "note": "All 30 are real natural photographs from untouched CASIA V2 grouped test set (false-positive rate test!).",
+    "cifake_fpr_at_05": 0.2333,
+    "cifake_mean_p_ai": 0.3073,
+    "cifake_avg_ms": 5.7,
+    "commfor_384_fpr_at_05": 0.0,
+    "commfor_384_mean_p_ai": 0.0118,
+    "commfor_384_avg_ms": 110.1
+  }
+}

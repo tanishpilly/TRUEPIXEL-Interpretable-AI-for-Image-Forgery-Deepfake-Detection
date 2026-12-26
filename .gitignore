@@ -1,0 +1,64 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+.env
+.env.local
+.env.*.local
+.pytest_cache/
+.mypy_cache/
+
+# === Node / Frontend ===
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+*.tsbuildinfo
+npm-debug.log*
+
+# === Vercel / Local IDE ===
+.vercel/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# === Large Datasets & Archives (preserved locally, never committed) ===
+datasets/
+*.zip
+*.z01
+*.z02
+*.tar
+*.tar.gz
+*.tar.zst
+!generalized_aigen_colab.zip
+
+# === Local Runtime State, User Uploads, Reports & SQLite DB ===
+runtime/truepixel.db
+runtime/truepixel.db-*
+runtime/uploads/
+runtime/reports/
+runtime/temp/
+runtime/backup_before_audit/
+runtime/demo_samples/
+*.db
+*.sqlite
+*.sqlite3
+
+# === Backups ===
+backups/
+
+# === Non-active / Duplicate Training Checkpoints (preserved locally) ===
+# Active production models ARE tracked so the repo clones & deploys cleanly:
+#   - trained_models/casia_forgery_grouped_v2.pt (15.6 MB)
+#   - trained_models/cifake_aigen_best.pt (3.9 MB)
+#   - candidate_models/commfor-model-384/model.safetensors (83.2 MB)
+trained_models/casia_forgery_best.pt
+trained_models/casia_v2_efficientnet_b0_best.pt
+trained_models/casia_v2_resnet18_best.pt

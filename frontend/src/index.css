@@ -1,0 +1,173 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root {
+    min-height: 100%;
+    background-color: #04060A;
+    color: #E2E8F0;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #070A10;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1F2637;
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3B4968;
+  }
+}
+
+/* Atmospheric dark forensic workstation backdrop */
+.forensic-canvas {
+  background-color: #04060A;
+  background-image:
+    radial-gradient(ellipse 60% 35% at 50% -8%, rgba(6, 182, 212, 0.08), transparent 65%),
+    radial-gradient(ellipse 40% 30% at 88% 12%, rgba(139, 92, 246, 0.07), transparent 60%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.028) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+.glass-panel {
+  background: linear-gradient(155deg, rgba(13, 17, 26, 0.88) 0%, rgba(8, 11, 18, 0.94) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(12px);
+}
+
+.glass-panel-glow {
+  background: linear-gradient(155deg, rgba(15, 20, 32, 0.92) 0%, rgba(9, 12, 20, 0.96) 100%);
+  border: 1px solid rgba(34, 211, 238, 0.22);
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.45),
+    0 0 28px rgba(34, 211, 238, 0.055),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.cyber-grid {
+  background-color: #04060A;
+  background-image:
+    radial-gradient(ellipse 60% 35% at 50% -8%, rgba(6, 182, 212, 0.07), transparent 65%),
+    radial-gradient(ellipse 40% 30% at 92% 8%, rgba(139, 92, 246, 0.065), transparent 60%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Verdict badges — distinct semantic identity */
+.verdict-badge-authentic {
+  @apply bg-emerald-500/15 text-emerald-300 border border-emerald-500/40;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.14);
+}
+.verdict-badge-manipulated {
+  @apply bg-rose-500/15 text-rose-300 border border-rose-500/40;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.14);
+}
+.verdict-badge-ai {
+  @apply bg-rose-600/15 text-rose-300 border border-rose-500/45;
+  box-shadow: 0 0 18px rgba(225, 29, 72, 0.18);
+}
+.verdict-badge-inconclusive {
+  @apply bg-amber-500/15 text-amber-300 border border-amber-500/40;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.14);
+}
+
+/* Verdict hero surface panels */
+.verdict-panel-real {
+  background: radial-gradient(ellipse 80% 120% at 0% 50%, rgba(16, 185, 129, 0.14), transparent 58%),
+              linear-gradient(155deg, rgba(10, 22, 20, 0.94) 0%, rgba(8, 12, 18, 0.98) 100%);
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  box-shadow: 0 0 36px rgba(16, 185, 129, 0.08), inset 0 1px 0 rgba(167, 243, 208, 0.12);
+}
+
+.verdict-panel-ai {
+  background: radial-gradient(ellipse 80% 120% at 0% 50%, rgba(225, 29, 72, 0.16), transparent 58%),
+              linear-gradient(155deg, rgba(28, 11, 18, 0.94) 0%, rgba(10, 10, 18, 0.98) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  box-shadow: 0 0 36px rgba(244, 63, 94, 0.09), inset 0 1px 0 rgba(254, 205, 211, 0.1);
+}
+
+.verdict-panel-inconclusive {
+  background: radial-gradient(ellipse 80% 120% at 0% 50%, rgba(245, 158, 11, 0.14), transparent 58%),
+              linear-gradient(155deg, rgba(24, 18, 9, 0.94) 0%, rgba(9, 11, 18, 0.98) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  box-shadow: 0 0 36px rgba(245, 158, 11, 0.07), inset 0 1px 0 rgba(253, 230, 138, 0.1);
+}
+
+/* Forensic scanning animations */
+@keyframes forensic-scan-sweep {
+  0% {
+    top: -4%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+.scan-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, rgba(34, 211, 238, 0.95) 20%, #e0f2fe 50%, rgba(167, 139, 250, 0.95) 80%, transparent 100%);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.85), 0 0 42px rgba(34, 211, 238, 0.45);
+  animation: forensic-scan-sweep 2.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.scan-beam-trail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 76px;
+  transform: translateY(-100%);
+  background: linear-gradient(to top, rgba(34, 211, 238, 0.22), rgba(139, 92, 246, 0.06) 45%, transparent 100%);
+  pointer-events: none;
+}
+
+.scan-pixel-overlay {
+  background-image:
+    linear-gradient(to right, rgba(34, 211, 238, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 211, 238, 0.12) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Forensic corner reticle brackets */
+.reticle-frame {
+  position: relative;
+}
+.reticle-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border-color: rgba(34, 211, 238, 0.72);
+}
+.reticle-tl { top: 8px; left: 8px; border-top: 2px solid; border-left: 2px solid; }
+.reticle-tr { top: 8px; right: 8px; border-top: 2px solid; border-right: 2px solid; }
+.reticle-bl { bottom: 8px; left: 8px; border-bottom: 2px solid; border-left: 2px solid; }
+.reticle-br { bottom: 8px; right: 8px; border-bottom: 2px solid; border-right: 2px solid; }
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.animate-pulse-soft {
+  animation: pulse-soft 1.8s ease-in-out infinite;
+}

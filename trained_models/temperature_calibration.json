@@ -1,0 +1,16 @@
+{
+  "method": "temperature_scaling",
+  "fit_split": "validation_only",
+  "test_set_used": false,
+  "temperature_T": 3.4383,
+  "val_ece_before": 0.1722,
+  "val_ece_after": 0.042,
+  "test_ece_before": 0.1965,
+  "test_ece_after": 0.0844,
+  "test_brier_before": 0.2396,
+  "test_brier_after": 0.2045,
+  "test_nll_before": 0.903,
+  "test_nll_after": 0.5961,
+  "fitted_at": "2026-12-26T06:25:23Z",
+  "note": "Single scalar temperature fitted via NLL minimization strictly on the 270-image CASIA 2.0 validation split. Preserves exact ranking, ROC-AUC, and threshold-0.5 labels while substantially reducing raw softmax overconfidence."
+}

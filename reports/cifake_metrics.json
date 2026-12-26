@@ -1,0 +1,256 @@
+{
+  "model_version": "cifake-resnet32-v1-20261226",
+  "architecture": "cifake_resnet32 (native 32x32 residual CNN)",
+  "num_params": 1007650,
+  "input_resolution": "32x32",
+  "label_mapping": {
+    "0": "real",
+    "1": "ai_generated"
+  },
+  "norm_mean": [
+    0.4677,
+    0.4585,
+    0.4133
+  ],
+  "norm_std": [
+    0.2328,
+    0.2331,
+    0.2611
+  ],
+  "seed": 42,
+  "device": "cpu",
+  "training_seconds": 1193.07,
+  "epochs_completed": 12,
+  "trained_at": "2026-12-26T06:54:12.219342+00:00",
+  "dataset_split": {
+    "dataset": "CIFAKE",
+    "train_count": 20400,
+    "val_count": 3600,
+    "official_test_count": 20000,
+    "train_per_class_pool": 12000,
+    "official_test_untouched": true
+  },
+  "training_history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.4656,
+      "train_acc": 0.7884,
+      "val_loss": 0.4045,
+      "val_acc": 0.8367,
+      "val_f1": 0.8556,
+      "val_auc": 0.9453,
+      "epoch_seconds": 84.6
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.3183,
+      "train_acc": 0.8814,
+      "val_loss": 0.2705,
+      "val_acc": 0.8908,
+      "val_f1": 0.9,
+      "val_auc": 0.9708,
+      "epoch_seconds": 85.5
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.2833,
+      "train_acc": 0.8954,
+      "val_loss": 0.211,
+      "val_acc": 0.9172,
+      "val_f1": 0.921,
+      "val_auc": 0.9755,
+      "epoch_seconds": 85.7
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.2693,
+      "train_acc": 0.9038,
+      "val_loss": 0.2049,
+      "val_acc": 0.9206,
+      "val_f1": 0.9235,
+      "val_auc": 0.9756,
+      "epoch_seconds": 85.5
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.2501,
+      "train_acc": 0.9133,
+      "val_loss": 0.1838,
+      "val_acc": 0.9278,
+      "val_f1": 0.9298,
+      "val_auc": 0.9805,
+      "epoch_seconds": 87.6
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.2432,
+      "train_acc": 0.9174,
+      "val_loss": 0.209,
+      "val_acc": 0.9194,
+      "val_f1": 0.9235,
+      "val_auc": 0.9798,
+      "epoch_seconds": 95.0
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.2319,
+      "train_acc": 0.9229,
+      "val_loss": 0.1673,
+      "val_acc": 0.9344,
+      "val_f1": 0.9362,
+      "val_auc": 0.9838,
+      "epoch_seconds": 119.5
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.2188,
+      "train_acc": 0.9279,
+      "val_loss": 0.1787,
+      "val_acc": 0.9275,
+      "val_f1": 0.9259,
+      "val_auc": 0.9825,
+      "epoch_seconds": 103.3
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.2097,
+      "train_acc": 0.9334,
+      "val_loss": 0.1776,
+      "val_acc": 0.9317,
+      "val_f1": 0.9302,
+      "val_auc": 0.9823,
+      "epoch_seconds": 128.8
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.2032,
+      "train_acc": 0.9349,
+      "val_loss": 0.1483,
+      "val_acc": 0.9444,
+      "val_f1": 0.9452,
+      "val_auc": 0.9863,
+      "epoch_seconds": 87.7
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.1955,
+      "train_acc": 0.9413,
+      "val_loss": 0.1463,
+      "val_acc": 0.9453,
+      "val_f1": 0.9453,
+      "val_auc": 0.9865,
+      "epoch_seconds": 87.0
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.192,
+      "train_acc": 0.942,
+      "val_loss": 0.144,
+      "val_acc": 0.9458,
+      "val_f1": 0.9463,
+      "val_auc": 0.9868,
+      "epoch_seconds": 142.8
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.9435,
+    "precision_ai_generated": 0.9399,
+    "recall_ai_generated": 0.9477,
+    "f1_ai_generated": 0.9438,
+    "precision_real": 0.9473,
+    "recall_real": 0.9394,
+    "f1_real": 0.9433,
+    "roc_auc": 0.9867,
+    "confusion_matrix": [
+      [
+        9394,
+        606
+      ],
+      [
+        523,
+        9477
+      ]
+    ],
+    "tn": 9394,
+    "fp": 606,
+    "fn": 523,
+    "tp": 9477,
+    "sample_count": 20000
+  },
+  "calibration": {
+    "method": "temperature_scaling",
+    "fit_split": "validation_only_from_official_train",
+    "test_set_used": false,
+    "temperature_T": 0.979,
+    "val_ece_before": 0.0078,
+    "val_ece_after": 0.0083,
+    "test_ece_before": 0.004,
+    "test_ece_after": 0.0041,
+    "test_brier_before": 0.042,
+    "test_brier_after": 0.042,
+    "test_nll_before": 0.1461,
+    "test_nll_after": 0.146,
+    "fitted_at": "2026-12-26T06:54:11.637098+00:00"
+  },
+  "calibrated_test_metrics_th05": {
+    "accuracy": 0.9435,
+    "precision_ai_generated": 0.9399,
+    "recall_ai_generated": 0.9477,
+    "f1_ai_generated": 0.9438,
+    "precision_real": 0.9473,
+    "recall_real": 0.9394,
+    "f1_real": 0.9433,
+    "roc_auc": 0.9867,
+    "confusion_matrix": [
+      [
+        9394,
+        606
+      ],
+      [
+        523,
+        9477
+      ]
+    ],
+    "tn": 9394,
+    "fp": 606,
+    "fn": 523,
+    "tp": 9477,
+    "sample_count": 20000
+  },
+  "demo_samples": [
+    {
+      "id": "cifake_real_1",
+      "filename": "cifake_real_1.png",
+      "true_label": "real",
+      "source": "CIFAKE official test split (32x32)",
+      "has_gt_mask": false
+    },
+    {
+      "id": "cifake_real_2",
+      "filename": "cifake_real_2.png",
+      "true_label": "real",
+      "source": "CIFAKE official test split (32x32)",
+      "has_gt_mask": false
+    },
+    {
+      "id": "cifake_fake_1",
+      "filename": "cifake_fake_1.png",
+      "true_label": "ai_generated",
+      "source": "CIFAKE official test split (32x32)",
+      "has_gt_mask": false
+    },
+    {
+      "id": "cifake_fake_2",
+      "filename": "cifake_fake_2.png",
+      "true_label": "ai_generated",
+      "source": "CIFAKE official test split (32x32)",
+      "has_gt_mask": false
+    }
+  ],
+  "limitations": [
+    "Trained exclusively on 32x32 px CIFAKE images (CIFAR-10 real vs Stable Diffusion v1.4 fake).",
+    "Does NOT establish accuracy on modern high-resolution AI generators (Midjourney, Flux, DALL-E 3, Imagen, Sora).",
+    "Downscaling high-resolution user uploads to 32x32 discards crucial fine-grained synthesis and camera-noise artifacts.",
+    "Do NOT interpret a CIFAKE prediction as equivalent to real-world deepfake provenance."
+  ]
+}

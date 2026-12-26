@@ -1,0 +1,219 @@
+{
+  "generated_at": "2026-12-26T09:08:11.245431+00:00",
+  "cases": [
+    {
+      "case": "A_casia_authentic",
+      "investigation_id": "TPX-CDEBB7815E",
+      "filename": "A_casia_authentic.jpg",
+      "dimensions": "384x256",
+      "format": "JPEG",
+      "casia_raw_prob": 0.0398,
+      "casia_cal_prob": 0.1031,
+      "casia_domain": "in_domain",
+      "cifake_raw_prob": 0.0433,
+      "cifake_cal_prob": 0.0407,
+      "cifake_domain": "out_of_domain_downscaled",
+      "pixel_dna_residual_score": 0.2242,
+      "copy_move_score": 0.0,
+      "final_verdict": "Likely authentic",
+      "uncertainty_level": "moderate",
+      "flags": [
+        "cifake_resolution_mismatch",
+        "no_validated_pixel_localization"
+      ],
+      "reasoning": "CASIA 2.0 scored low manipulation likelihood P(tampered)=0.103 (P(authentic)=0.897) with no strong contradictory forensic artifacts. PixelDNA residual family score is 0.22 and ORB copy-move score is 0.00. CIFAKE 32\u00d732 (0.041) was excluded as out-of-domain for 384\u00d7256 px."
+    },
+    {
+      "case": "B_casia_splicing",
+      "investigation_id": "TPX-21570F4EF1",
+      "filename": "B_casia_splicing.png",
+      "dimensions": "800x521",
+      "format": "PNG",
+      "casia_raw_prob": 0.9408,
+      "casia_cal_prob": 0.8676,
+      "casia_domain": "in_domain",
+      "cifake_raw_prob": 0.0089,
+      "cifake_cal_prob": 0.008,
+      "cifake_domain": "out_of_domain_downscaled",
+      "pixel_dna_residual_score": 0.1475,
+      "copy_move_score": 0.0,
+      "final_verdict": "Likely manipulated",
+      "uncertainty_level": "moderate",
+      "flags": [
+        "cifake_resolution_mismatch",
+        "lossless_ela_caveat",
+        "no_validated_pixel_localization",
+        "detector_forensics_divergence"
+      ],
+      "reasoning": "CASIA 2.0 forgery detector scored P(tampered)=0.868 for manipulation. However, independent PixelDNA residual family score is 0.15 and ORB copy-move score is 0.00. \u2014 treat with caution."
+    },
+    {
+      "case": "C_casia_copymove",
+      "investigation_id": "TPX-8F3A2DD897",
+      "filename": "C_casia_copymove.png",
+      "dimensions": "800x521",
+      "format": "PNG",
+      "casia_raw_prob": 0.8963,
+      "casia_cal_prob": 0.8124,
+      "casia_domain": "in_domain",
+      "cifake_raw_prob": 0.0069,
+      "cifake_cal_prob": 0.0062,
+      "cifake_domain": "out_of_domain_downscaled",
+      "pixel_dna_residual_score": 0.1431,
+      "copy_move_score": 0.0,
+      "final_verdict": "Likely manipulated",
+      "uncertainty_level": "moderate",
+      "flags": [
+        "cifake_resolution_mismatch",
+        "lossless_ela_caveat",
+        "no_validated_pixel_localization",
+        "detector_forensics_divergence"
+      ],
+      "reasoning": "CASIA 2.0 forgery detector scored P(tampered)=0.812 for manipulation. However, independent PixelDNA residual family score is 0.14 and ORB copy-move score is 0.00. \u2014 treat with caution."
+    },
+    {
+      "case": "D_cifake_real",
+      "investigation_id": "TPX-A010C32715",
+      "filename": "D_cifake_real.jpg",
+      "dimensions": "32x32",
+      "format": "JPEG",
+      "casia_raw_prob": 0.291,
+      "casia_cal_prob": 0.3531,
+      "casia_domain": "out_of_domain_upscaled",
+      "cifake_raw_prob": 0.0037,
+      "cifake_cal_prob": 0.0032,
+      "cifake_domain": "in_domain",
+      "pixel_dna_residual_score": 0.0,
+      "copy_move_score": 0.0,
+      "final_verdict": "Likely authentic",
+      "uncertainty_level": "moderate",
+      "flags": [
+        "low_resolution",
+        "no_validated_pixel_localization"
+      ],
+      "reasoning": "In-domain CIFAKE 32\u00d732 detector scored P(real)=0.997 (P(ai_generated)=0.003, native resolution). CASIA 2.0 (7\u00d7 upscaled out-of-domain: 0.353) was not allowed to override it."
+    },
+    {
+      "case": "E_cifake_fake",
+      "investigation_id": "TPX-1E82742B99",
+      "filename": "E_cifake_fake.jpg",
+      "dimensions": "32x32",
+      "format": "JPEG",
+      "casia_raw_prob": 0.0858,
+      "casia_cal_prob": 0.1669,
+      "casia_domain": "out_of_domain_upscaled",
+      "cifake_raw_prob": 0.998,
+      "cifake_cal_prob": 0.9983,
+      "cifake_domain": "in_domain",
+      "pixel_dna_residual_score": 0.144,
+      "copy_move_score": 0.0,
+      "final_verdict": "Likely AI-generated",
+      "uncertainty_level": "moderate",
+      "flags": [
+        "low_resolution",
+        "no_validated_pixel_localization"
+      ],
+      "reasoning": "In-domain CIFAKE 32\u00d732 detector scored P(ai_generated)=0.998 (native resolution). CASIA 2.0 (7\u00d7 upscaled out-of-domain: 0.167) was not allowed to override it."
+    },
+    {
+      "case": "F_casia_ambiguous",
+      "investigation_id": "TPX-A465D59438",
+      "filename": "F_casia_ambiguous.jpg",
+      "dimensions": "637x387",
+      "format": "JPEG",
+      "casia_raw_prob": 0.512,
+      "casia_cal_prob": 0.5082,
+      "casia_domain": "in_domain",
+      "cifake_raw_prob": 0.6707,
+      "cifake_cal_prob": 0.6741,
+      "cifake_domain": "out_of_domain_downscaled",
+      "pixel_dna_residual_score": 0.9654,
+      "copy_move_score": 0.0,
+      "final_verdict": "Inconclusive",
+      "uncertainty_level": "high",
+      "flags": [
+        "borderline_forgery_score",
+        "cifake_resolution_mismatch",
+        "no_validated_pixel_localization"
+      ],
+      "reasoning": "CASIA 2.0 forgery detector returned an uncertain borderline score P(tampered)=0.508 (inside the 0.35\u20130.65 abstention band). PixelDNA residual family score is 0.97 and ORB copy-move score is 0.00. CIFAKE 32\u00d732 is out-of-domain for 637\u00d7387 px (downscaled score 0.674 excluded)."
+    },
+    {
+      "case": "G_user_highres_png",
+      "investigation_id": "TPX-8CE6D28010",
+      "filename": "original.png",
+      "dimensions": "1197x1314",
+      "format": "PNG",
+      "casia_raw_prob": 0.3792,
+      "casia_cal_prob": 0.417,
+      "casia_domain": "in_domain",
+      "cifake_raw_prob": 0.0677,
+      "cifake_cal_prob": 0.0642,
+      "cifake_domain": "out_of_domain_downscaled",
+      "pixel_dna_residual_score": 0.5144,
+      "copy_move_score": 0.025,
+      "final_verdict": "Inconclusive",
+      "uncertainty_level": "high",
+      "flags": [
+        "borderline_forgery_score",
+        "cifake_resolution_mismatch",
+        "lossless_ela_caveat",
+        "no_validated_pixel_localization"
+      ],
+      "reasoning": "CASIA 2.0 forgery detector returned an uncertain borderline score P(tampered)=0.417 (inside the 0.35\u20130.65 abstention band). PixelDNA residual family score is 0.51 and ORB copy-move score is 0.03. CIFAKE 32\u00d732 is out-of-domain for 1197\u00d71314 px (downscaled score 0.064 excluded)."
+    },
+    {
+      "case": "H_user_poster_jpeg",
+      "investigation_id": "TPX-8B916BFBF6",
+      "filename": "original.jpeg",
+      "dimensions": "1024x1536",
+      "format": "JPEG",
+      "casia_raw_prob": 0.682,
+      "casia_cal_prob": 0.6268,
+      "casia_domain": "in_domain",
+      "cifake_raw_prob": 0.0083,
+      "cifake_cal_prob": 0.0075,
+      "cifake_domain": "out_of_domain_downscaled",
+      "pixel_dna_residual_score": 0.4612,
+      "copy_move_score": 0.175,
+      "final_verdict": "Inconclusive",
+      "uncertainty_level": "high",
+      "flags": [
+        "borderline_forgery_score",
+        "cifake_resolution_mismatch",
+        "no_validated_pixel_localization"
+      ],
+      "reasoning": "CASIA 2.0 forgery detector returned an uncertain borderline score P(tampered)=0.627 (inside the 0.35\u20130.65 abstention band). PixelDNA residual family score is 0.46 and ORB copy-move score is 0.17. CIFAKE 32\u00d732 is out-of-domain for 1024\u00d71536 px (downscaled score 0.007 excluded)."
+    },
+    {
+      "case": "I_user_whatsapp_jpeg",
+      "investigation_id": "TPX-44D22A8870",
+      "filename": "original.jpeg",
+      "dimensions": "728x1600",
+      "format": "JPEG",
+      "casia_raw_prob": 0.5461,
+      "casia_cal_prob": 0.5314,
+      "casia_domain": "aspect_ratio_shift",
+      "cifake_raw_prob": 0.2818,
+      "cifake_cal_prob": 0.2778,
+      "cifake_domain": "out_of_domain_downscaled",
+      "pixel_dna_residual_score": 0.2394,
+      "copy_move_score": 0.0,
+      "final_verdict": "Inconclusive",
+      "uncertainty_level": "high",
+      "flags": [
+        "casia_aspect_ratio_shift",
+        "borderline_forgery_score",
+        "cifake_resolution_mismatch",
+        "no_validated_pixel_localization"
+      ],
+      "reasoning": "CASIA 2.0 forgery detector returned an uncertain borderline score P(tampered)=0.531 (inside the 0.35\u20130.65 abstention band). Image aspect ratio (728\u00d71600, 2.20:1) also differs from CASIA 2.0 landscape photos (1.5:1). PixelDNA residual family score is 0.24 and ORB copy-move score is 0.00. CIFAKE 32\u00d732 is out-of-domain for 728\u00d71600 px (downscaled score 0.278 excluded)."
+    }
+  ],
+  "invalid_upload_case": {
+    "case": "J_invalid_image",
+    "http_status": 400,
+    "passed": true
+  },
+  "pdf_verified": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\runtime\\reports\\TPX-44D22A8870_forensic_report.pdf"
+}

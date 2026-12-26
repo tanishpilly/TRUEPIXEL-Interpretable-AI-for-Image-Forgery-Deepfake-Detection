@@ -1,0 +1,8 @@
+{
+  "evaluated_tampered_samples": 60,
+  "method": "Grad-CAM (threshold=0.5) on image-level classifier vs CASIA 2.0 GT masks",
+  "mean_iou": 0.0808,
+  "mean_dice": 0.127,
+  "pointing_game_hit_rate": 0.1,
+  "scientific_interpretation": "Image-level classification Grad-CAM highlights discriminative cues for the CNN decision, NOT guaranteed pixel-level manipulation boundaries. Low IoU confirms why TRUEPIXEL refuses to claim validated pixel-level localization from Grad-CAM alone."
+}

@@ -1,0 +1,75 @@
+[
+  {
+    "id": "au_1",
+    "filename": "casia_authentic_1.jpg",
+    "true_label": "authentic",
+    "source": "CASIA2 test split",
+    "has_gt_mask": false
+  },
+  {
+    "id": "au_2",
+    "filename": "casia_authentic_2.jpg",
+    "true_label": "authentic",
+    "source": "CASIA2 test split",
+    "has_gt_mask": false
+  },
+  {
+    "id": "au_3",
+    "filename": "casia_authentic_3.jpg",
+    "true_label": "authentic",
+    "source": "CASIA2 test split",
+    "has_gt_mask": false
+  },
+  {
+    "id": "tp_1",
+    "filename": "casia_tampered_1.jpg",
+    "true_label": "tampered",
+    "source": "CASIA2 test split",
+    "has_gt_mask": true,
+    "gt_mask_filename": "casia_tampered_1_gt_mask.png"
+  },
+  {
+    "id": "tp_2",
+    "filename": "casia_tampered_2.jpg",
+    "true_label": "tampered",
+    "source": "CASIA2 test split",
+    "has_gt_mask": true,
+    "gt_mask_filename": "casia_tampered_2_gt_mask.png"
+  },
+  {
+    "id": "tp_3",
+    "filename": "casia_tampered_3.jpg",
+    "true_label": "tampered",
+    "source": "CASIA2 test split",
+    "has_gt_mask": true,
+    "gt_mask_filename": "casia_tampered_3_gt_mask.png"
+  },
+  {
+    "id": "cifake_real_1",
+    "filename": "cifake_real_1.png",
+    "true_label": "real",
+    "source": "CIFAKE official test split (32x32)",
+    "has_gt_mask": false
+  },
+  {
+    "id": "cifake_real_2",
+    "filename": "cifake_real_2.png",
+    "true_label": "real",
+    "source": "CIFAKE official test split (32x32)",
+    "has_gt_mask": false
+  },
+  {
+    "id": "cifake_fake_1",
+    "filename": "cifake_fake_1.png",
+    "true_label": "ai_generated",
+    "source": "CIFAKE official test split (32x32)",
+    "has_gt_mask": false
+  },
+  {
+    "id": "cifake_fake_2",
+    "filename": "cifake_fake_2.png",
+    "true_label": "ai_generated",
+    "source": "CIFAKE official test split (32x32)",
+    "has_gt_mask": false
+  }
+]

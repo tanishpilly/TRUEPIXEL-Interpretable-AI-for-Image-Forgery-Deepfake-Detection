@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "sample": "au_1",
+      "inv_id": "TPX-ACDAFF1C7A",
+      "sha_match": true,
+      "size": "384x256",
+      "casia_score": 0.1553,
+      "casia_label": "authentic",
+      "cifake_score": 0.3058,
+      "cifake_label": "real",
+      "verdict": "Likely authentic",
+      "uncertainty": "moderate",
+      "flags": [
+        "cifake_resolution_mismatch",
+        "no_validated_pixel_localization"
+      ]
+    },
+    {
+      "sample": "tp_1",
+      "inv_id": "TPX-71922B32D9",
+      "sha_match": true,
+      "size": "800x600",
+      "casia_score": 0.3966,
+      "casia_label": "authentic",
+      "cifake_score": 0.9879,
+      "cifake_label": "ai_generated",
+      "verdict": "Inconclusive",
+      "uncertainty": "high",
+      "flags": [
+        "borderline_forgery_score",
+        "cifake_resolution_mismatch",
+        "no_validated_pixel_localization"
+      ]
+    },
+    {
+      "sample": "tp_2",
+      "inv_id": "TPX-55A1801B4D",
+      "sha_match": true,
+      "size": "384x256",
+      "casia_score": 0.719,
+      "casia_label": "tampered",
+      "cifake_score": 0.0374,
+      "cifake_label": "real",
+      "verdict": "Likely manipulated",
+      "uncertainty": "moderate",
+      "flags": [
+        "cifake_resolution_mismatch",
+        "no_validated_pixel_localization",
+        "detector_forensics_divergence"
+      ]
+    },
+    {
+      "sample": "cifake_real_1",
+      "inv_id": "TPX-2A001DAD3C",
+      "sha_match": true,
+      "size": "32x32",
+      "casia_score": 0.3531,
+      "casia_label": "authentic",
+      "cifake_score": 0.0032,
+      "cifake_label": "real",
+      "verdict": "Inconclusive",
+      "uncertainty": "high",
+      "flags": [
+        "borderline_forgery_score",
+        "low_resolution",
+        "lossless_ela_caveat",
+        "no_validated_pixel_localization"
+      ]
+    },
+    {
+      "sample": "cifake_fake_1",
+      "inv_id": "TPX-D264814F29",
+      "sha_match": true,
+      "size": "32x32",
+      "casia_score": 0.1669,
+      "casia_label": "authentic",
+      "cifake_score": 0.9983,
+      "cifake_label": "ai_generated",
+      "verdict": "Likely AI-generated",
+      "uncertainty": "moderate",
+      "flags": [
+        "low_resolution",
+        "lossless_ela_caveat",
+        "no_validated_pixel_localization"
+      ]
+    }
+  ],
+  "pdf_checks": {
+    "has_inv_id": true,
+    "has_sha256": true,
+    "has_casia_version": true,
+    "has_cifake_version": true,
+    "has_non_merge_caveat": true,
+    "casia_version": "casia2-efficientnet_b0-grouped-v2-20261226",
+    "page_count": 3
+  },
+  "history_total": 14,
+  "media_urls_verified": 6
+}

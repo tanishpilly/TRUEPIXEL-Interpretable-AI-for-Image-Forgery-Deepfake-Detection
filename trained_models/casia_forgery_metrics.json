@@ -1,0 +1,251 @@
+{
+  "model_version": "casia2-resnet18-v1-20261226",
+  "architecture": "resnet18",
+  "pretrained_imagenet": true,
+  "img_size": 224,
+  "seed": 42,
+  "device": "cpu",
+  "training_seconds": 303.88,
+  "trained_at": "2026-12-26T06:12:19.665511+00:00",
+  "format_bias_mitigation": "Applied random JPEG Q=[68,96] recompression to BOTH Authentic and Tampered training images and evaluated on JPEG Q=92-normalized test images to reduce Au=JPEG vs Tp=TIF shortcut leakage.",
+  "dataset_split": {
+    "train_count": 1260,
+    "val_count": 270,
+    "test_count": 270,
+    "train_authentic": 630,
+    "train_tampered": 630,
+    "hash_deduplicated": true,
+    "total_unique_hashes": 1800
+  },
+  "training_history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7128,
+      "val": {
+        "accuracy": 0.6333,
+        "precision": 0.5909,
+        "recall": 0.8667,
+        "f1": 0.7027,
+        "roc_auc": 0.7134,
+        "confusion_matrix": [
+          [
+            54,
+            81
+          ],
+          [
+            18,
+            117
+          ]
+        ],
+        "sample_count": 270
+      },
+      "epoch_seconds": 45.7
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.4169,
+      "val": {
+        "accuracy": 0.637,
+        "precision": 0.7403,
+        "recall": 0.4222,
+        "f1": 0.5377,
+        "roc_auc": 0.6979,
+        "confusion_matrix": [
+          [
+            115,
+            20
+          ],
+          [
+            78,
+            57
+          ]
+        ],
+        "sample_count": 270
+      },
+      "epoch_seconds": 46.3
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.285,
+      "val": {
+        "accuracy": 0.6519,
+        "precision": 0.6952,
+        "recall": 0.5407,
+        "f1": 0.6083,
+        "roc_auc": 0.713,
+        "confusion_matrix": [
+          [
+            103,
+            32
+          ],
+          [
+            62,
+            73
+          ]
+        ],
+        "sample_count": 270
+      },
+      "epoch_seconds": 44.6
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.1838,
+      "val": {
+        "accuracy": 0.7,
+        "precision": 0.6957,
+        "recall": 0.7111,
+        "f1": 0.7033,
+        "roc_auc": 0.7706,
+        "confusion_matrix": [
+          [
+            93,
+            42
+          ],
+          [
+            39,
+            96
+          ]
+        ],
+        "sample_count": 270
+      },
+      "epoch_seconds": 44.9
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.1074,
+      "val": {
+        "accuracy": 0.6926,
+        "precision": 0.6806,
+        "recall": 0.7259,
+        "f1": 0.7025,
+        "roc_auc": 0.7483,
+        "confusion_matrix": [
+          [
+            89,
+            46
+          ],
+          [
+            37,
+            98
+          ]
+        ],
+        "sample_count": 270
+      },
+      "epoch_seconds": 46.9
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.0741,
+      "val": {
+        "accuracy": 0.7111,
+        "precision": 0.7021,
+        "recall": 0.7333,
+        "f1": 0.7174,
+        "roc_auc": 0.7595,
+        "confusion_matrix": [
+          [
+            93,
+            42
+          ],
+          [
+            36,
+            99
+          ]
+        ],
+        "sample_count": 270
+      },
+      "epoch_seconds": 75.5
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.6741,
+    "precision": 0.685,
+    "recall": 0.6444,
+    "f1": 0.6641,
+    "roc_auc": 0.7491,
+    "confusion_matrix": [
+      [
+        95,
+        40
+      ],
+      [
+        48,
+        87
+      ]
+    ],
+    "sample_count": 270
+  },
+  "test_metrics_original_format": {
+    "accuracy": 0.6852,
+    "precision": 0.6761,
+    "recall": 0.7111,
+    "f1": 0.6931,
+    "roc_auc": 0.7528,
+    "confusion_matrix": [
+      [
+        89,
+        46
+      ],
+      [
+        39,
+        96
+      ]
+    ],
+    "sample_count": 270
+  },
+  "localization_audit": {
+    "evaluated_tampered_samples": 60,
+    "method": "Grad-CAM (threshold=0.5) on image-level classifier vs CASIA 2.0 GT masks",
+    "mean_iou": 0.0808,
+    "mean_dice": 0.127,
+    "pointing_game_hit_rate": 0.1,
+    "scientific_interpretation": "Image-level classification Grad-CAM highlights discriminative cues for the CNN decision, NOT guaranteed pixel-level manipulation boundaries. Low IoU confirms why TRUEPIXEL refuses to claim validated pixel-level localization from Grad-CAM alone."
+  },
+  "demo_samples": [
+    {
+      "id": "au_1",
+      "filename": "casia_authentic_1.jpg",
+      "true_label": "authentic",
+      "source": "CASIA2 test split",
+      "has_gt_mask": false
+    },
+    {
+      "id": "au_2",
+      "filename": "casia_authentic_2.jpg",
+      "true_label": "authentic",
+      "source": "CASIA2 test split",
+      "has_gt_mask": false
+    },
+    {
+      "id": "au_3",
+      "filename": "casia_authentic_3.jpg",
+      "true_label": "authentic",
+      "source": "CASIA2 test split",
+      "has_gt_mask": false
+    },
+    {
+      "id": "tp_1",
+      "filename": "casia_tampered_1.jpg",
+      "true_label": "tampered",
+      "source": "CASIA2 test split",
+      "has_gt_mask": true,
+      "gt_mask_filename": "casia_tampered_1_gt_mask.png"
+    },
+    {
+      "id": "tp_2",
+      "filename": "casia_tampered_2.jpg",
+      "true_label": "tampered",
+      "source": "CASIA2 test split",
+      "has_gt_mask": true,
+      "gt_mask_filename": "casia_tampered_2_gt_mask.png"
+    },
+    {
+      "id": "tp_3",
+      "filename": "casia_tampered_3.jpg",
+      "true_label": "tampered",
+      "source": "CASIA2 test split",
+      "has_gt_mask": true,
+      "gt_mask_filename": "casia_tampered_3_gt_mask.png"
+    }
+  ]
+}

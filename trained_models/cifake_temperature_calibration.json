@@ -1,0 +1,15 @@
+{
+  "method": "temperature_scaling",
+  "fit_split": "validation_only_from_official_train",
+  "test_set_used": false,
+  "temperature_T": 0.979,
+  "val_ece_before": 0.0078,
+  "val_ece_after": 0.0083,
+  "test_ece_before": 0.004,
+  "test_ece_after": 0.0041,
+  "test_brier_before": 0.042,
+  "test_brier_after": 0.042,
+  "test_nll_before": 0.1461,
+  "test_nll_after": 0.146,
+  "fitted_at": "2026-12-26T06:54:11.637098+00:00"
+}

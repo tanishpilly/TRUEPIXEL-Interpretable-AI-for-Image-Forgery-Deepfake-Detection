@@ -1,0 +1,135 @@
+{
+  "dataset": "CIFAKE",
+  "generated_at": "2026-12-26T06:28:57.088931+00:00",
+  "archive_path": "C:\\Users\\Tanish Chandra Pilly\\Downloads\\archive (6).zip",
+  "archive_exists": true,
+  "original_archive_preserved": true,
+  "archive_size_bytes": 109625224,
+  "is_valid_zip": true,
+  "total_entries": 120000,
+  "total_uncompressed_bytes": 110717853,
+  "folder_structure": {
+    "test/FAKE": 10000,
+    "test/REAL": 10000,
+    "train/FAKE": 50000,
+    "train/REAL": 50000
+  },
+  "extension_counts": {
+    ".jpg": 120000
+  },
+  "unsafe_path_entries": [],
+  "suspicious_filenames": [],
+  "crc_passed": true,
+  "extracted": true,
+  "extraction_seconds": 133.39,
+  "detected_split_paths": {
+    "train": {
+      "FAKE": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\train\\FAKE",
+      "REAL": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\train\\REAL"
+    },
+    "test": {
+      "FAKE": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\test\\FAKE",
+      "REAL": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\test\\REAL"
+    }
+  },
+  "split_counts": {
+    "train": {
+      "REAL": {
+        "found": true,
+        "path": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\train\\REAL",
+        "valid_images": 50000,
+        "corrupt_count": 0,
+        "corrupt_samples": [],
+        "non_image_files": [],
+        "formats": {
+          "JPEG": 50000
+        },
+        "color_modes": {
+          "RGB": 50000
+        },
+        "dimensions": {
+          "32x32": 50000
+        }
+      },
+      "FAKE": {
+        "found": true,
+        "path": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\train\\FAKE",
+        "valid_images": 50000,
+        "corrupt_count": 0,
+        "corrupt_samples": [],
+        "non_image_files": [],
+        "formats": {
+          "JPEG": 50000
+        },
+        "color_modes": {
+          "RGB": 50000
+        },
+        "dimensions": {
+          "32x32": 50000
+        }
+      }
+    },
+    "test": {
+      "REAL": {
+        "found": true,
+        "path": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\test\\REAL",
+        "valid_images": 10000,
+        "corrupt_count": 0,
+        "corrupt_samples": [],
+        "non_image_files": [],
+        "formats": {
+          "JPEG": 10000
+        },
+        "color_modes": {
+          "RGB": 10000
+        },
+        "dimensions": {
+          "32x32": 10000
+        }
+      },
+      "FAKE": {
+        "found": true,
+        "path": "C:\\Users\\Tanish Chandra Pilly\\.gemini\\antigravity\\scratch\\TRUEPIXEL\\datasets\\CIFAKE\\test\\FAKE",
+        "valid_images": 10000,
+        "corrupt_count": 0,
+        "corrupt_samples": [],
+        "non_image_files": [],
+        "formats": {
+          "JPEG": 10000
+        },
+        "color_modes": {
+          "RGB": 10000
+        },
+        "dimensions": {
+          "32x32": 10000
+        }
+      }
+    }
+  },
+  "class_balance": {
+    "train_real": 50000,
+    "train_fake": 50000,
+    "train_total": 100000,
+    "train_fake_ratio": 0.5,
+    "test_real": 10000,
+    "test_fake": 10000,
+    "test_total": 20000,
+    "test_fake_ratio": 0.5
+  },
+  "leakage_audit": {
+    "exact_md5_train_test_overlap": 378,
+    "md5_duplicates_within_train": 920,
+    "md5_duplicates_within_test": 38,
+    "md5_cross_label_conflicts_in_train": 0,
+    "exact_dhash_64bit_test_matches_in_train": 386,
+    "near_dup_sample_size": 1000,
+    "near_dup_dhash_le4_in_sample": 52,
+    "near_dup_dhash_le4_estimated_pct": 5.2
+  },
+  "dataset_limitations": [
+    "Extremely low native resolution (32\u00d732 px): real-world high-res AI images (512\u20132048 px) differ drastically in high-frequency detail and compression structure.",
+    "Single synthetic generator family (Stable Diffusion v1.4 in CIFAKE) paired against CIFAR-10 real photos \u2014 does NOT represent Midjourney, Flux, DALL-E 3, Imagen, or modern diffusion/video models.",
+    "Domain bias: CIFAR-10 32\u00d732 natural-image categories (10 classes) vs synthetic prompts; real photos downloaded from the web have different EXIF/JPEG pipelines than CIFAR-10.",
+    "Zero-generalization caveat: High CIFAKE test accuracy MUST NOT be claimed as real-world deepfake or AI-generated detection accuracy."
+  ]
+}
