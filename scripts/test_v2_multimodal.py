@@ -108,9 +108,15 @@ def run_all() -> dict:
     ids = {m["id"] for m in reg.get("models", [])}
     check(
         "V2 /api/models/registry",
-        r.status_code == 200 and {"commfor_ai_detector", "forgery_detector", "ai_generated_detector", "generator_attribution", "video_deepfake_detector", "audio_deepfake_detector", "c2pa_verifier", "synthid_verifier", "yolo_face_object_tracker"}.issubset(ids),
+        r.status_code == 200 and {"commfor_ai_detector", "forgery_detector", "ai_generated_detector", "generator_attribution", "video_deepfake_detector", "videomae_spatiotemporal_detector", "audio_deepfake_detector", "opencv_yunet_face", "aasist_audio_candidate", "c2pa_verifier", "synthid_verifier", "yolo_face_object_tracker"}.issubset(ids),
         f"total={reg.get('summary', {}).get('total_registered')}",
     )
+    yunet = next(m for m in reg["models"] if m["id"] == "opencv_yunet_face")
+    check("V2 YuNet ONNX face detector ready", yunet["loaded"] is True and yunet["inference_status"] == "inference_ready", yunet["version"])
+    vmae = next(m for m in reg["models"] if m["id"] == "videomae_spatiotemporal_detector")
+    check("V2 VideoMAE registered (spatiotemporal=True)", vmae.get("spatiotemporal_architecture") is True, vmae["inference_status"])
+    r_cl = client.post("/api/system/cleanup-media?retention_days=7")
+    check("V2 /api/system/cleanup-media", r_cl.status_code == 200 and "reclaimed_mb" in r_cl.json())
     yolo = next(m for m in reg["models"] if m["id"] == "yolo_face_object_tracker")
     check("V2 Registry YOLO honesty", yolo["role"] == "optional_not_for_ai_detection")
     synth = verify_synthid_availability()

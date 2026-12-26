@@ -27,6 +27,8 @@ from backend.config import (
     DATASET_REPORT_PATH,
     ENABLE_V2_LAZY_MODELS,
     GENERATED_REPORTS_DIR,
+    MAX_ACTIVE_V2_MODELS,
+    MEDIA_RETENTION_DAYS,
     GENIMAGE_SEGMENT_DEFAULT,
     LOCALIZATION_METRICS_PATH,
     PROJECT_ROOT,
@@ -67,6 +69,7 @@ from backend.services.investigation_service import (
     serialize_investigation,
 )
 from backend.services.multimodal_service import (
+    cleanup_expired_media,
     export_multimodal_report,
     run_audio_forensics_case,
     run_generator_attribution_case,
@@ -149,8 +152,11 @@ def health(db: Session = Depends(get_db)):
         "v2_models_loaded": {
             "generator_attribution": bool(gen_attr_detector.loaded),
             "video_deepfake_detector": bool(video_detector.loaded),
+            "videomae_spatiotemporal_detector": bool(video_detector.videomae_loaded),
             "audio_deepfake_detector": bool(audio_detector.loaded),
         },
+        "face_detector": video_detector.face_detector_kind,
+        "max_active_v2_models": MAX_ACTIVE_V2_MODELS,
         "memory_rss_mb": get_runtime_memory_mb(),
         "primary_highres_ai_model": commfor_detector.version if commfor_detector.loaded else None,
         "total_investigations": total_inv,
@@ -546,18 +552,32 @@ def models_registry():
     )
 
 
+def _evict_other_v2_models(keep: str) -> None:
+    """Keep peak RAM bounded on 4 GB cloud hosts by evicting inactive lazy V2 models."""
+    if MAX_ACTIVE_V2_MODELS <= 0 or MAX_ACTIVE_V2_MODELS >= 3:
+        return
+    if keep != "attribution" and gen_attr_detector.loaded:
+        gen_attr_detector.unload()
+    if keep != "video" and (video_detector.loaded or video_detector.videomae_loaded):
+        video_detector.unload()
+    if keep != "audio" and audio_detector.loaded:
+        audio_detector.unload()
+
+
+@app.post("/api/system/cleanup-media")
+def cleanup_media_endpoint(retention_days: int = MEDIA_RETENTION_DAYS):
+    """Remove expired V2 uploaded media/temp files to protect persistent volume space."""
+    return cleanup_expired_media(retention_days)
+
+
 @app.post("/api/analyze/generator-attribution")
 async def analyze_generator_attribution(file: UploadFile = File(...), db: Session = Depends(get_db)):
     raw = await file.read()
     try:
-        return await run_in_threadpool(
-            _run_serialized,
-            run_generator_attribution_case,
-            db,
-            raw,
-            file.filename or "upload.jpg",
-            gen_attr_detector,
-        )
+        def _job():
+            _evict_other_v2_models("attribution")
+            return run_generator_attribution_case(db, raw, file.filename or "upload.jpg", gen_attr_detector)
+        return await run_in_threadpool(_run_serialized, _job)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
@@ -568,15 +588,10 @@ async def analyze_generator_attribution(file: UploadFile = File(...), db: Sessio
 async def analyze_video_endpoint(file: UploadFile = File(...), max_frames: int = 12, db: Session = Depends(get_db)):
     raw = await file.read()
     try:
-        return await run_in_threadpool(
-            _run_serialized,
-            run_video_forensics_case,
-            db,
-            raw,
-            file.filename or "upload.mp4",
-            video_detector,
-            max_frames,
-        )
+        def _job():
+            _evict_other_v2_models("video")
+            return run_video_forensics_case(db, raw, file.filename or "upload.mp4", video_detector, max_frames)
+        return await run_in_threadpool(_run_serialized, _job)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
@@ -587,14 +602,10 @@ async def analyze_video_endpoint(file: UploadFile = File(...), max_frames: int =
 async def analyze_audio_endpoint(file: UploadFile = File(...), db: Session = Depends(get_db)):
     raw = await file.read()
     try:
-        return await run_in_threadpool(
-            _run_serialized,
-            run_audio_forensics_case,
-            db,
-            raw,
-            file.filename or "upload.wav",
-            audio_detector,
-        )
+        def _job():
+            _evict_other_v2_models("audio")
+            return run_audio_forensics_case(db, raw, file.filename or "upload.wav", audio_detector)
+        return await run_in_threadpool(_run_serialized, _job)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:

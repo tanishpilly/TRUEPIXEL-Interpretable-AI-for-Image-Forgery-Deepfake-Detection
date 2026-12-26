@@ -35,9 +35,12 @@ from PIL import Image
 from backend.config import (
     ALLOWED_VIDEO_EXTENSIONS,
     ENABLE_V2_LAZY_MODELS,
+    ENABLE_VIDEO_SPATIOTEMPORAL,
     MAX_RSS_MB,
     RUNTIME_DIR,
     VIDEO_DEEPFAKE_REPO,
+    VIDEO_SPATIOTEMPORAL_REPO,
+    YUNET_MODEL_PATH,
 )
 from backend.runtime_metrics import get_runtime_memory_mb, memory_pressure_exceeded
 
@@ -63,19 +66,106 @@ class VideoForensicsService:
         self.load_error: str | None = None
         self.last_status = "unloaded_lazy"
 
-        # Built-in OpenCV Haar cascade (ships inside cv2 wheel)
-        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        self.face_cascade = cv2.CascadeClassifier(cascade_path) if Path(cascade_path).exists() else None
+        # Spatiotemporal 3D VideoMAE (MIT, 16 frames x 224x224, lazy-loaded)
+        self.videomae_repo = VIDEO_SPATIOTEMPORAL_REPO
+        self.videomae_version = f"videomae-base-ffc23-v1 ({VIDEO_SPATIOTEMPORAL_REPO})"
+        self.videomae_processor = None
+        self.videomae_model = None
+        self.videomae_fake_idx = 1
+        self.videomae_loaded = False
+        self.videomae_error: str | None = None
+        self.videomae_status = "disabled_resource_limit" if not (ENABLE_V2_LAZY_MODELS and ENABLE_VIDEO_SPATIOTEMPORAL) else "unloaded_lazy"
+
+        # OpenCV 5.x compatible YuNet ONNX face detector (MIT, 227 KB)
+        self.yunet = None
+        self.yunet_path = YUNET_MODEL_PATH
+        self.face_detector_kind = "unavailable"
+        if hasattr(cv2, "FaceDetectorYN_create") and YUNET_MODEL_PATH.exists():
+            try:
+                self.yunet = cv2.FaceDetectorYN_create(str(YUNET_MODEL_PATH), "", (320, 320), 0.70, 0.30, 5000)
+                self.face_detector_kind = "yunet_onnx"
+            except Exception:
+                self.yunet = None
+
+        # Legacy OpenCV 4.x Haar fallback (not present in OpenCV 5.1+)
+        self.face_cascade = None
+        if self.yunet is None and hasattr(cv2, "CascadeClassifier") and hasattr(cv2, "data"):
+            cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+            if Path(cascade_path).exists():
+                self.face_cascade = cv2.CascadeClassifier(cascade_path)
+                self.face_detector_kind = "haar_cascade"
 
     def unload(self) -> bool:
-        """Release cached weights from RAM to reclaim memory on constrained hosts."""
-        was_loaded = self.loaded or self.model is not None
+        """Release cached frame-ViT and VideoMAE weights from RAM."""
+        was_loaded = self.loaded or self.model is not None or self.videomae_loaded or self.videomae_model is not None
         self.model = None
         self.processor = None
         self.loaded = False
-        self.last_status = "disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"
+        self.last_status = "disabled_resource_limit" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"
+        self.videomae_model = None
+        self.videomae_processor = None
+        self.videomae_loaded = False
+        self.videomae_status = "disabled_resource_limit" if not (ENABLE_V2_LAZY_MODELS and ENABLE_VIDEO_SPATIOTEMPORAL) else "unloaded_lazy"
         gc.collect()
         return was_loaded
+
+    def ensure_videomae_loaded(self) -> bool:
+        """Strict-load MIT 3D spatiotemporal VideoMAE checkpoint with HF 4->5 bias key remap."""
+        if self.videomae_loaded and self.videomae_model is not None and self.videomae_processor is not None:
+            return True
+        if not ENABLE_V2_LAZY_MODELS or not ENABLE_VIDEO_SPATIOTEMPORAL:
+            self.videomae_error = (
+                "VideoMAE 3D spatiotemporal model is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0 "
+                "or TRUEPIXEL_ENABLE_VIDEOMAE=0."
+            )
+            self.videomae_status = "disabled_resource_limit"
+            return False
+        over, rss = memory_pressure_exceeded(MAX_RSS_MB, head_room_mb=500)
+        if over:
+            self.videomae_error = (
+                f"Skipped loading VideoMAE to avoid OOM: RSS {rss} MiB exceeds safe headroom "
+                f"under TRUEPIXEL_MAX_RSS_MB={MAX_RSS_MB}."
+            )
+            self.videomae_status = "disabled_resource_limit"
+            return False
+        try:
+            from huggingface_hub import hf_hub_download
+            from safetensors.torch import load_file
+            from transformers import VideoMAEConfig, VideoMAEForVideoClassification, VideoMAEImageProcessor
+
+            self.videomae_status = "loading"
+            cfg = VideoMAEConfig.from_pretrained(self.videomae_repo)
+            weights_path = hf_hub_download(self.videomae_repo, "model.safetensors")
+            raw_sd = load_file(weights_path)
+            remapped = {}
+            for k, v in raw_sd.items():
+                if k.endswith(".attention.attention.q_bias"):
+                    remapped[k.replace(".q_bias", ".query.bias")] = v
+                    remapped[k.replace(".q_bias", ".key.bias")] = torch.zeros_like(v)
+                elif k.endswith(".attention.attention.v_bias"):
+                    remapped[k.replace(".v_bias", ".value.bias")] = v
+                else:
+                    remapped[k] = v
+            model = VideoMAEForVideoClassification(cfg)
+            model.load_state_dict(remapped, strict=True)
+            del raw_sd, remapped
+            model.to(self.device)
+            model.eval()
+            self.videomae_processor = VideoMAEImageProcessor.from_pretrained(self.videomae_repo)
+            self.videomae_model = model
+            id2label = {int(k): str(v).lower() for k, v in (cfg.id2label or {}).items()}
+            self.videomae_fake_idx = next((k for k, v in id2label.items() if "fake" in v or "deep" in v), 1)
+            self.videomae_loaded = True
+            self.videomae_error = None
+            self.videomae_status = "inference_ready"
+            return True
+        except Exception as exc:
+            self.videomae_loaded = False
+            self.videomae_model = None
+            self.videomae_processor = None
+            self.videomae_error = f"Failed to load VideoMAE '{self.videomae_repo}': {exc}"
+            self.videomae_status = "failed_to_load"
+            return False
 
     def ensure_loaded(self) -> bool:
         if self.loaded and self.model is not None and self.processor is not None:
@@ -182,21 +272,96 @@ class VideoForensicsService:
         lbl = "fake" if fake_p >= 0.5 else "real"
         return fake_p, lbl
 
+    def videomae_metadata_dict(self) -> dict[str, Any]:
+        return {
+            "id": "videomae_spatiotemporal_detector",
+            "model_name": "VideoMAE-Base 3D Spatiotemporal Deepfake Detector (FF++)",
+            "task": "video_spatiotemporal_deepfake_detection",
+            "modality": "video",
+            "role": "video_3d_transformer_lazy",
+            "architecture": "VideoMAEForVideoClassification (16 frames x 224x224, tubelet 3D attention)",
+            "version": self.videomae_version,
+            "weight_source": f"https://huggingface.co/{self.videomae_repo}",
+            "license": "MIT (base: MCG-NJU/videomae-base-finetuned-kinetics; data: FaceForensics++ research terms)",
+            "supported_formats": sorted(e.lstrip(".").upper() for e in ALLOWED_VIDEO_EXTENSIONS),
+            "preprocessing": "16 uniformly sampled RGB frames -> VideoMAEImageProcessor 224x224 ImageNet norm (strict q/v bias remap for HF 5.x)",
+            "hardware_requirements": "CPU (>=4 GB cloud RAM recommended) or CUDA GPU; weights 344.9 MB",
+            "memory_requirements": {"weights_mb": 344.9, "estimated_runtime_delta_mb": 580, "recommended_container_mb": 4096},
+            "model_status": "available_lazy" if (ENABLE_V2_LAZY_MODELS and ENABLE_VIDEO_SPATIOTEMPORAL) else "disabled_resource_limit",
+            "runtime_status": self.videomae_status,
+            "process_rss_mb": get_runtime_memory_mb(),
+            "loaded": self.videomae_loaded,
+            "inference_ready": bool(self.videomae_loaded and self.videomae_model is not None),
+            "inference_status": self.videomae_status,
+            "spatiotemporal_architecture": True,
+            "error": self.videomae_error,
+            "limitations": [
+                "Fine-tuned primarily on FaceForensics++ facial manipulation clips — may generalize unevenly to non-face AI-generated videos (e.g., Sora/Runway landscapes).",
+                "Processes 16 uniformly sampled frames per clip; ultra-short glitches between sampled frames may be missed.",
+                "Not combined blindly with frame-level ViT probabilities; both scores are reported separately.",
+            ],
+        }
+
+    def _predict_videomae_clip(self, bgr_frames: list[np.ndarray]) -> dict[str, Any] | None:
+        if not self.ensure_videomae_loaded():
+            return None
+        try:
+            # Uniformly sample or pad to exactly 16 frames
+            n = len(bgr_frames)
+            if n == 0:
+                return None
+            idxs = [int(round(i * (n - 1) / 15.0)) for i in range(16)] if n > 1 else [0] * 16
+            rgb_clip = [cv2.cvtColor(bgr_frames[i], cv2.COLOR_BGR2RGB) for i in idxs]
+            t0 = time.perf_counter()
+            inputs = self.videomae_processor(rgb_clip, return_tensors="pt")
+            inputs = {k: v.to(self.device) for k, v in inputs.items()}
+            with torch.no_grad():
+                logits = self.videomae_model(**inputs).logits[0]
+                probs = torch.softmax(logits, dim=0).cpu().tolist()
+            del inputs, logits
+            fake_p = float(probs[self.videomae_fake_idx]) if self.videomae_fake_idx < len(probs) else 0.0
+            return {
+                "status": "completed",
+                "model_version": self.videomae_version,
+                "fake_probability": round(fake_p, 4),
+                "real_probability": round(1.0 - fake_p, 4),
+                "predicted_label": "fake" if fake_p >= 0.5 else "real",
+                "frames_used": 16,
+                "inference_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
+        except Exception as exc:
+            return {"status": "error", "error": str(exc)[:200]}
+
     def _extract_face_crop(self, bgr: np.ndarray) -> tuple[Image.Image | None, dict[str, int] | None]:
+        H, W = bgr.shape[:2]
+        if self.yunet is not None:
+            try:
+                self.yunet.setInputSize((W, H))
+                _ok, faces = self.yunet.detect(bgr)
+                if faces is not None and len(faces) > 0:
+                    best = max(faces, key=lambda f: float(f[2]) * float(f[3]) * float(f[-1]))
+                    x, y, w, h = int(best[0]), int(best[1]), int(best[2]), int(best[3])
+                    if w >= 32 and h >= 32:
+                        pad_x, pad_y = int(w * 0.25), int(h * 0.25)
+                        x0, y0 = max(0, x - pad_x), max(0, y - pad_y)
+                        x1, y1 = min(W, x + w + pad_x), min(H, y + h + pad_y)
+                        crop_rgb = cv2.cvtColor(bgr[y0:y1, x0:x1], cv2.COLOR_BGR2RGB)
+                        return Image.fromarray(crop_rgb), {"x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0), "detector": "yunet_onnx"}
+            except Exception:
+                pass
+            return None, None
         if self.face_cascade is None:
             return None, None
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         faces = self.face_cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(48, 48))
         if len(faces) == 0:
             return None, None
-        # Pick largest face
         x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
         pad_x, pad_y = int(w * 0.25), int(h * 0.25)
-        H, W = bgr.shape[:2]
         x0, y0 = max(0, x - pad_x), max(0, y - pad_y)
         x1, y1 = min(W, x + w + pad_x), min(H, y + h + pad_y)
         crop_rgb = cv2.cvtColor(bgr[y0:y1, x0:x1], cv2.COLOR_BGR2RGB)
-        return Image.fromarray(crop_rgb), {"x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0)}
+        return Image.fromarray(crop_rgb), {"x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0), "detector": "haar_cascade"}
 
     def analyze_video(
         self,
@@ -411,6 +576,11 @@ class VideoForensicsService:
                     "TRUEPIXEL refuses to flag a video from isolated frames alone."
                 )
 
+        # Optional 3D spatiotemporal VideoMAE clip inference (separate from frame-level ViT score)
+        spatiotemporal_result = None
+        if len(sampled_frames) >= 4 and ENABLE_V2_LAZY_MODELS and ENABLE_VIDEO_SPATIOTEMPORAL:
+            spatiotemporal_result = self._predict_videomae_clip([s[2] for s in sampled_frames])
+
         video_conf_tier = None
         if agg_score is not None:
             dist = abs(agg_score - 0.5)
@@ -420,21 +590,23 @@ class VideoForensicsService:
         gc.collect()
         return {
             "status": "completed" if model_ready else "partial_model_unavailable",
-            "model_name": "ViT Frame-Level Deepfake Detector + Temporal Analyzer",
+            "model_name": "ViT Frame-Level Deepfake Detector + VideoMAE 3D Spatiotemporal + YuNet Face",
             "model_version": self.version,
             "weight_source": f"https://huggingface.co/{self.repo_id}",
-            "license": "Apache-2.0",
-            "spatiotemporal_architecture": False,
+            "license": "Apache-2.0 (frame ViT) / MIT (VideoMAE & YuNet)",
+            "face_detector": self.face_detector_kind,
+            "spatiotemporal_architecture": bool(spatiotemporal_result and spatiotemporal_result.get("status") == "completed"),
+            "spatiotemporal_videomae": spatiotemporal_result,
             "implemented_vs_planned": {
                 "implemented": [
                     "Uniform frame sampling & OpenCV container metadata extraction",
-                    "OpenCV Haar Cascade frontal face cropping (+25% margin)",
+                    f"Face cropping via {self.face_detector_kind} (+25% margin)",
                     "Frame-level spatial ViT deepfake classification (Apache-2.0)",
+                    "3D spatiotemporal VideoMAE-Base classification (MIT, strict q/v bias remap; active when enabled)",
                     "Inter-frame luminance delta, histogram correlation & flicker heuristics",
                     "Conservative trimmed-median multi-frame aggregation & suspicious timeline",
                 ],
                 "planned_not_implemented": [
-                    "End-to-end 3D spatio-temporal video transformer (VideoMAE / TimeSformer)",
                     "Optical-flow / lip-sync audio-visual cross-modal coherence network",
                 ],
             },

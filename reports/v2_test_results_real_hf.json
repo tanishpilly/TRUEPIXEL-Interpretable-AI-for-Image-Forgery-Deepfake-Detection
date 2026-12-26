@@ -1,7 +1,7 @@
 {
   "real_hf": true,
-  "passed": 25,
-  "total": 25,
+  "passed": 28,
+  "total": 28,
   "checks": [
     [
       "V1 /api/health",
@@ -16,7 +16,22 @@
     [
       "V2 /api/models/registry",
       true,
-      "total=11"
+      "total=13"
+    ],
+    [
+      "V2 YuNet ONNX face detector ready",
+      true,
+      "face_detection_yunet_2023mar"
+    ],
+    [
+      "V2 VideoMAE registered (spatiotemporal=True)",
+      true,
+      "unloaded_lazy"
+    ],
+    [
+      "V2 /api/system/cleanup-media",
+      true,
+      ""
     ],
     [
       "V2 Registry YOLO honesty",
@@ -46,7 +61,7 @@
     [
       "V2 Generator Attribution valid JPEG",
       true,
-      "status=completed verdict=Stable Diffusion score=0.9976"
+      "status=completed verdict=Stable Diffusion score=0.996"
     ],
     [
       "V2 Generator Attribution invalid image 400",
@@ -66,7 +81,7 @@
     [
       "V2 Video PDF export",
       true,
-      "bytes=9883"
+      "bytes=9895"
     ],
     [
       "V2 Video very short -> INCONCLUSIVE",
@@ -91,7 +106,7 @@
     [
       "V2 Audio PDF export",
       true,
-      "bytes=62841"
+      "bytes=62966"
     ],
     [
       "V2 Audio stereo 44.1k resampling",

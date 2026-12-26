@@ -62,14 +62,14 @@ export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="Multimodal V2 · Temporal & Frame Analysis"
+        eyebrow="Multimodal V2 · Temporal & 3D Spatiotemporal Analysis"
         title="Video Forensics"
-        subtitle="Samples representative frames, detects frontal faces via OpenCV Haar Cascade, scores each frame with ViT deepfake detection (Apache-2.0), and evaluates inter-frame temporal consistency. Single isolated frames never trigger a deepfake ruling."
+        subtitle="Samples representative frames, detects faces via OpenCV YuNet ONNX (MIT), scores frames with ViT deepfake detection (Apache-2.0), runs 3D spatiotemporal VideoMAE-Base (MIT, FF++) when enabled, and evaluates inter-frame temporal consistency. Single isolated frames never trigger a deepfake ruling."
       />
 
       {!v2LazyEnabled && (
         <InlineAlert tone="warn">
-          Frame-level ViT deepfake weights (327 MB) are disabled on this 1 GB cloud container (TRUEPIXEL_ENABLE_V2_MODELS=0) to prevent OOM crashes. Video metadata, frame extraction, Haar face detection, and temporal consistency heuristics still run live; upgrade backend RAM to ≥ 4 GB (or run locally) for full ViT frame scoring.
+          Frame-level ViT (327 MB) and 3D VideoMAE (345 MB) weights are disabled on this 1 GB cloud container (TRUEPIXEL_ENABLE_V2_MODELS=0) to prevent OOM crashes. Video metadata, frame extraction, YuNet face detection, and temporal consistency heuristics still run live; upgrade Railway to 4 GB RAM and set TRUEPIXEL_ENABLE_V2_MODELS=1 to enable full spatial + spatiotemporal scoring.
         </InlineAlert>
       )}
 
@@ -144,8 +144,8 @@ export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
             {[
               ['Resolution', `${vm.width || '—'}×${vm.height || '—'}`],
               ['Duration', vm.duration_seconds !== undefined ? `${vm.duration_seconds}s` : '—'],
-              ['FPS / Codec', `${vm.fps || '—'} / ${vm.codec || '—'}`],
-              ['Agg. Score', result.primary_score !== null ? `${(result.primary_score * 100).toFixed(1)}%` : 'N/A'],
+              ['Face Det.', r.face_detector || '—'],
+              ['Frame ViT Score', result.primary_score !== null ? `${(result.primary_score * 100).toFixed(1)}%` : 'N/A'],
               ['Hist. Corr.', tc.mean_histogram_correlation ?? '—'],
               ['Susp. Frames', `${susp.length}/${frames.length}`],
             ].map(([k, v]) => (
@@ -155,6 +155,27 @@ export function VideoForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
               </div>
             ))}
           </div>
+
+          {r.spatiotemporal_videomae && r.spatiotemporal_videomae.status === 'completed' && (
+            <div className="lab-panel p-5 flex flex-wrap items-center justify-between gap-4 border-l-[3px] border-l-[#C96A3A]">
+              <div className="space-y-1">
+                <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C96A3A]">
+                  3D Spatiotemporal Transformer · VideoMAE-Base (MIT, FF++)
+                </div>
+                <div className="text-xs text-[#D7D1C8]">
+                  Evaluated {r.spatiotemporal_videomae.frames_used} frames jointly using 3D tubelet attention (separate from frame-level ViT score).
+                </div>
+              </div>
+              <div className="text-right font-mono">
+                <div className={`text-xl font-semibold ${r.spatiotemporal_videomae.predicted_label === 'fake' ? 'text-[#E09393]' : 'text-[#9CC7A8]'}`}>
+                  {(r.spatiotemporal_videomae.fake_probability * 100).toFixed(1)}% fake
+                </div>
+                <div className="text-[10px] text-[#7E776D]">
+                  {r.spatiotemporal_videomae.inference_ms} ms · {r.spatiotemporal_videomae.predicted_label?.toUpperCase()}
+                </div>
+              </div>
+            </div>
+          )}
 
           {chartData.length > 0 && (
             <div className="lab-panel p-5 space-y-3">

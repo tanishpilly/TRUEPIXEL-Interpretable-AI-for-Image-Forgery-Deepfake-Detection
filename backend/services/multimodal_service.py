@@ -69,6 +69,35 @@ def _esc(val: Any) -> str:
     return str(val if val is not None else "—").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def cleanup_expired_media(retention_days: int = MEDIA_RETENTION_DAYS) -> dict[str, Any]:
+    """Remove V2 multimodal uploaded media & temp files older than `retention_days`."""
+    import shutil
+    import time
+
+    cutoff = time.time() - max(1, int(retention_days)) * 86400.0
+    removed_dirs = 0
+    reclaimed_bytes = 0
+    for root_dir in (ATTRIBUTION_DIR, VIDEO_DIR, AUDIO_DIR):
+        if not root_dir.exists():
+            continue
+        for child in list(root_dir.iterdir()):
+            if not child.is_dir():
+                continue
+            try:
+                if child.stat().st_mtime < cutoff:
+                    size = sum(f.stat().st_size for f in child.rglob("*") if f.is_file())
+                    shutil.rmtree(child, ignore_errors=True)
+                    removed_dirs += 1
+                    reclaimed_bytes += size
+            except Exception:
+                continue
+    return {
+        "retention_days": max(1, int(retention_days)),
+        "removed_case_dirs": removed_dirs,
+        "reclaimed_mb": round(reclaimed_bytes / (1024.0 * 1024.0), 3),
+    }
+
+
 def serialize_multimodal(rec: MultimodalInvestigation) -> dict[str, Any]:
     result = json.loads(rec.result_json) if rec.result_json else {}
     return {

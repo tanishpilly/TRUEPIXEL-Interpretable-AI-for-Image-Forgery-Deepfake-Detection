@@ -73,9 +73,14 @@ ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".flac", ".ogg"}
 # Verified Apache-2.0 Hugging Face pretrained models (lazy-loaded to protect 1 GB production containers)
 GEN_ATTRIBUTION_REPO = os.getenv("TRUEPIXEL_GEN_ATTR_REPO", "NYUAD-ComNets/NYUAD_AI-generated_images_detector")
 VIDEO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_VIDEO_DF_REPO", "dima806/deepfake_vs_real_image_detection")
+VIDEO_SPATIOTEMPORAL_REPO = os.getenv("TRUEPIXEL_VIDEO_MAE_REPO", "Vansh180/VideoMae-ffc23-deepfake-detector")
+ENABLE_VIDEO_SPATIOTEMPORAL = os.getenv("TRUEPIXEL_ENABLE_VIDEOMAE", "1").strip().lower() not in ("0", "false", "no")
 AUDIO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_AUDIO_DF_REPO", "MelodyMachine/Deepfake-audio-detection-V2")
+YUNET_MODEL_PATH = TRAINED_MODELS_DIR / "yunet" / "face_detection_yunet_2023mar.onnx"
 # Allow lazy HF download/loading in local/GPU envs; set "0" on constrained 1 GB containers if desired
 ENABLE_V2_LAZY_MODELS = os.getenv("TRUEPIXEL_ENABLE_V2_MODELS", "1").strip().lower() not in ("0", "false", "no")
+# Max simultaneously cached lazy V2 models in RAM (1 keeps 4 GB cloud containers super safe; 0 = unlimited)
+MAX_ACTIVE_V2_MODELS = int(os.getenv("TRUEPIXEL_MAX_ACTIVE_V2_MODELS", "1"))
 # Optional RSS ceiling (MB) before refusing lazy V2 model loads (0 = no soft cap)
 MAX_RSS_MB = int(os.getenv("TRUEPIXEL_MAX_RSS_MB", "0"))
 # Optional container memory limit display hint (MB)
