@@ -1,0 +1,74 @@
+{
+  "backend_url": "https://truepixel-backend-production.up.railway.app",
+  "frontend_origin": "https://truepixel-seven.vercel.app",
+  "checks": [
+    {
+      "case": "Real photo (CASIA Au)",
+      "id": "TPX-9CFE4117B7",
+      "verdict": "REAL IMAGE",
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_score": 0.3202,
+      "primary_ai_raw_score": 0.0057,
+      "manipulation_status": "authentic",
+      "casia_score": 0.1031,
+      "sha256_prefix": "7a408b28ba87e057"
+    },
+    {
+      "case": "AI-generated (hi-res PNG)",
+      "id": "TPX-F4E82D59A9",
+      "verdict": "AI-GENERATED IMAGE",
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_score": 0.8375,
+      "primary_ai_raw_score": 0.4175,
+      "manipulation_status": "borderline",
+      "casia_score": 0.417,
+      "sha256_prefix": "e3fb2f8585325e1f"
+    },
+    {
+      "case": "AI-generated (32x32 CIFAKE)",
+      "id": "TPX-152E861D26",
+      "verdict": "AI-GENERATED IMAGE",
+      "primary_ai_detector": "ai_generated_detector",
+      "primary_ai_score": 0.9983,
+      "primary_ai_raw_score": 0.998,
+      "manipulation_status": "out_of_domain",
+      "casia_score": 0.1669,
+      "sha256_prefix": "209eb4ca7aee5faf"
+    },
+    {
+      "case": "Manipulated real (CASIA Tp_D)",
+      "id": "TPX-D62EBCECEC",
+      "verdict": "REAL IMAGE",
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_score": 0.2728,
+      "primary_ai_raw_score": 0.0036,
+      "manipulation_status": "tampered",
+      "casia_score": 0.8676,
+      "sha256_prefix": "dd9cc891a12a73ec"
+    },
+    {
+      "case": "Inconclusive (poster)",
+      "id": "TPX-ACD12122F3",
+      "verdict": "INCONCLUSIVE",
+      "primary_ai_detector": "commfor_ai_detector",
+      "primary_ai_score": 0.6169,
+      "primary_ai_raw_score": 0.064,
+      "manipulation_status": "borderline",
+      "casia_score": 0.6268,
+      "sha256_prefix": "53633aca3b6396db"
+    }
+  ],
+  "health": {
+    "status": "ok",
+    "service": "TRUEPIXEL",
+    "version": "1.0.0",
+    "forgery_model_loaded": true,
+    "ai_generated_model_loaded": true,
+    "commfor_model_loaded": true,
+    "primary_highres_ai_model": "commfor-vit-s16-384-cvpr2025-platt-v1",
+    "total_investigations": 0
+  },
+  "cors_allow_origin": "https://truepixel-seven.vercel.app",
+  "demo_sample_count": 10,
+  "pdf_export_bytes": 7251318
+}
