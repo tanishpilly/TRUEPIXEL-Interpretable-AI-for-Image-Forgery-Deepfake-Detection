@@ -744,11 +744,12 @@ export function ImageScannerPage({
           </div>
           <div className="flex flex-wrap gap-2">
             {[
+              { id: 'attribution' as PageId, label: 'Generator Attribution' },
               { id: 'xray' as PageId, label: 'Forensic X-Ray' },
               { id: 'pixeldna' as PageId, label: 'PixelDNA' },
               { id: 'crossexam' as PageId, label: 'Cross-Exam' },
               { id: 'graph' as PageId, label: 'DNA Graph' },
-              { id: 'counterfactual' as PageId, label: 'Counterfactual' },
+              { id: 'passport' as PageId, label: 'Trust Passport' },
               { id: 'reports' as PageId, label: 'PDF Report' },
             ].map((b) => (
               <button

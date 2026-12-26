@@ -34,7 +34,7 @@ from backend.config import (
     UPLOADS_DIR,
 )
 from backend.database.db import get_db, init_db
-from backend.database.models import Investigation
+from backend.database.models import Investigation, MultimodalInvestigation
 from backend.forensic.image_io import (
     extract_metadata_and_provenance,
     load_rgb_image,
@@ -43,8 +43,12 @@ from backend.forensic.image_io import (
 from backend.forensic.pixel_dna import run_full_pixel_dna
 from backend.forensic.sandbox import apply_sandbox_manipulation
 from backend.models.ai_generated_detector import AIGeneratedDetector
+from backend.models.audio_detector import AudioForensicsService
 from backend.models.commfor_ai_detector import CommForAIDetector
 from backend.models.forgery_detector import ForgeryDetector
+from backend.models.generator_attribution import GeneratorAttributionDetector
+from backend.models.model_registry import build_model_registry
+from backend.models.video_detector import VideoForensicsService
 from backend.schemas.api_schemas import (
     CounterfactualRequest,
     CrossExamRequest,
@@ -59,6 +63,13 @@ from backend.services.investigation_service import (
     run_and_store_counterfactual,
     run_and_store_cross_exam,
     serialize_investigation,
+)
+from backend.services.multimodal_service import (
+    export_multimodal_report,
+    run_audio_forensics_case,
+    run_generator_attribution_case,
+    run_video_forensics_case,
+    serialize_multimodal,
 )
 
 app = FastAPI(
@@ -100,11 +111,14 @@ def _run_serialized(fn, *args, **kwargs):
         return fn(*args, **kwargs)
 
 
-# Initialize DB & model singletons
+# Initialize DB & model singletons (V2 multimodal models are lazy-loaded to protect 1 GB RAM containers)
 init_db()
 forgery_detector = ForgeryDetector()
 ai_gen_detector = AIGeneratedDetector()
 commfor_detector = CommForAIDetector()
+gen_attr_detector = GeneratorAttributionDetector()
+video_detector = VideoForensicsService()
+audio_detector = AudioForensicsService()
 
 
 @app.get("/")
@@ -490,5 +504,127 @@ def download_report(inv_id: str, format: str = "pdf", db: Session = Depends(get_
     path = GENERATED_REPORTS_DIR / (f"{inv_id}_report.json" if fmt == "json" else f"{inv_id}_forensic_report.pdf")
     if not path.exists():
         path, _ = export_investigation_report(db, inv_id, fmt)
+    media = "application/json" if fmt == "json" else "application/pdf"
+    return FileResponse(path=str(path), media_type=media, filename=path.name)
+
+
+# ==============================================================================
+# TRUEPIXEL V2 — Central Model Registry & Multimodal Forensics Endpoints
+# ==============================================================================
+
+@app.get("/api/models/registry")
+def models_registry():
+    return build_model_registry(
+        commfor_detector=commfor_detector,
+        forgery_detector=forgery_detector,
+        ai_gen_detector=ai_gen_detector,
+        gen_attr_detector=gen_attr_detector,
+        video_detector=video_detector,
+        audio_detector=audio_detector,
+    )
+
+
+@app.post("/api/analyze/generator-attribution")
+async def analyze_generator_attribution(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    raw = await file.read()
+    try:
+        return await run_in_threadpool(
+            _run_serialized,
+            run_generator_attribution_case,
+            db,
+            raw,
+            file.filename or "upload.jpg",
+            gen_attr_detector,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Generator attribution failed: {exc}")
+
+
+@app.post("/api/analyze/video")
+async def analyze_video_endpoint(file: UploadFile = File(...), max_frames: int = 12, db: Session = Depends(get_db)):
+    raw = await file.read()
+    try:
+        return await run_in_threadpool(
+            _run_serialized,
+            run_video_forensics_case,
+            db,
+            raw,
+            file.filename or "upload.mp4",
+            video_detector,
+            max_frames,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Video analysis failed: {exc}")
+
+
+@app.post("/api/analyze/audio")
+async def analyze_audio_endpoint(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    raw = await file.read()
+    try:
+        return await run_in_threadpool(
+            _run_serialized,
+            run_audio_forensics_case,
+            db,
+            raw,
+            file.filename or "upload.wav",
+            audio_detector,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Audio analysis failed: {exc}")
+
+
+@app.get("/api/multimodal/history")
+def multimodal_history(modality: str | None = None, limit: int = 50, db: Session = Depends(get_db)):
+    q = db.query(MultimodalInvestigation).order_by(MultimodalInvestigation.created_at.desc())
+    if modality:
+        q = q.filter(MultimodalInvestigation.modality == modality)
+    items = q.limit(max(1, min(200, limit))).all()
+    return {"items": [serialize_multimodal(r) for r in items], "total": len(items)}
+
+
+@app.get("/api/multimodal/{case_id}")
+def multimodal_detail(case_id: str, db: Session = Depends(get_db)):
+    rec = db.query(MultimodalInvestigation).filter(MultimodalInvestigation.id == case_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail=f"Multimodal investigation '{case_id}' not found.")
+    return serialize_multimodal(rec)
+
+
+@app.delete("/api/multimodal/{case_id}")
+def multimodal_delete(case_id: str, db: Session = Depends(get_db)):
+    rec = db.query(MultimodalInvestigation).filter(MultimodalInvestigation.id == case_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail=f"Multimodal investigation '{case_id}' not found.")
+    db.delete(rec)
+    db.commit()
+    return {"deleted": case_id}
+
+
+@app.post("/api/multimodal/{case_id}/export")
+async def multimodal_export(case_id: str, format: str = "pdf", db: Session = Depends(get_db)):
+    try:
+        _out, meta = await run_in_threadpool(export_multimodal_report, db, case_id, format)
+        return meta
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Multimodal report export failed: {exc}")
+
+
+@app.get("/api/multimodal/{case_id}/download")
+def multimodal_download(case_id: str, format: str = "pdf", db: Session = Depends(get_db)):
+    fmt = "json" if format.lower() == "json" else "pdf"
+    path = GENERATED_REPORTS_DIR / (f"{case_id}_report.json" if fmt == "json" else f"{case_id}_forensic_report.pdf")
+    if not path.exists():
+        try:
+            path, _ = export_multimodal_report(db, case_id, fmt)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
     media = "application/json" if fmt == "json" else "application/pdf"
     return FileResponse(path=str(path), media_type=media, filename=path.name)

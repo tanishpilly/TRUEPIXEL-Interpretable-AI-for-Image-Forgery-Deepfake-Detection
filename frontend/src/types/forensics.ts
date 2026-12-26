@@ -139,6 +139,7 @@ export interface Investigation {
   verdict_summary: string;
   metadata: Record<string, any>;
   provenance: Record<string, any>;
+  localization?: LocalizationSummary;
   fusion: {
     final_verdict?: string;
     reasoning?: string;
@@ -210,9 +211,58 @@ export interface DemoSample {
   gt_mask_url?: string;
 }
 
+export interface LocalizationSummary {
+  localization_type: string;
+  supervised_segmentation_available: boolean;
+  supervised_segmentation_note: string;
+  region_count: number;
+  regions: (RegionBox & { weighted_score?: number; sources?: string[]; support_count?: number })[];
+}
+
+export interface MultimodalCase {
+  id: string;
+  modality: 'generator_attribution' | 'video' | 'audio';
+  filename: string;
+  sha256: string;
+  file_size_bytes: number;
+  media_url: string | null;
+  status: string;
+  final_verdict: string;
+  primary_score: number | null;
+  model_version: string | null;
+  summary: string | null;
+  retention_days?: number;
+  result: Record<string, any>;
+  report_download_url: string;
+  json_download_url: string;
+  created_at: string;
+}
+
+export interface RegistryModel {
+  id: string;
+  model_name: string;
+  task: string;
+  modality: string;
+  role: string;
+  architecture: string;
+  version: string;
+  weight_source: string;
+  license: string;
+  supported_formats: string[];
+  preprocessing: string;
+  hardware_requirements: string;
+  loaded: boolean;
+  inference_status: string;
+  error: string | null;
+  limitations: string[];
+}
+
 export type PageId =
   | 'command'
   | 'scanner'
+  | 'attribution'
+  | 'video'
+  | 'audio'
   | 'pixeldna'
   | 'xray'
   | 'graph'
@@ -222,5 +272,6 @@ export type PageId =
   | 'fusion'
   | 'uncertainty'
   | 'passport'
+  | 'registry'
   | 'history'
   | 'reports';

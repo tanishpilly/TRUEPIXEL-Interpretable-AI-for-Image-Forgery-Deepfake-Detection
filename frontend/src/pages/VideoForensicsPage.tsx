@@ -1,0 +1,199 @@
+import React, { useRef, useState } from 'react';
+import { Download, Film, Loader2, ScanLine, UploadCloud } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { InlineAlert, SectionHeader } from '../components/ShellComponents';
+import { api } from '../services/api';
+import type { MultimodalCase } from '../types/forensics';
+
+export function VideoForensicsPage() {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [maxFrames, setMaxFrames] = useState(10);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<MultimodalCase | null>(null);
+
+  const stageFile = (f: File) => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setFile(f);
+    setPreviewUrl(URL.createObjectURL(f));
+    setResult(null);
+    setError(null);
+  };
+
+  const runVideo = async () => {
+    if (!file || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await api.analyzeVideo(file, maxFrames);
+      setResult(data);
+    } catch (e: any) {
+      setError(e?.message || 'Video analysis failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportPdf = async () => {
+    if (!result) return;
+    try {
+      const meta = await api.exportMultimodalReport(result.id, 'pdf');
+      window.open(meta.download_url, '_blank');
+    } catch (e: any) {
+      setError(e?.message || 'Report export failed.');
+    }
+  };
+
+  const r = result?.result || {};
+  const vm = r.video_metadata || {};
+  const tc = r.temporal_consistency || {};
+  const frames: any[] = r.frames || [];
+  const susp: any[] = r.suspicious_frames || [];
+  const chartData = frames
+    .filter((f) => f.deepfake_score !== null && f.deepfake_score !== undefined)
+    .map((f) => ({
+      ts: `${f.timestamp_sec}s`,
+      score: +(f.deepfake_score * 100).toFixed(1),
+      suspicious: f.suspicious,
+    }));
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader
+        eyebrow="Multimodal V2 · Temporal & Frame Analysis"
+        title="Video Forensics"
+        subtitle="Samples representative frames, detects frontal faces via OpenCV Haar Cascade, scores each frame with ViT deepfake detection (Apache-2.0), and evaluates inter-frame temporal consistency. Single isolated frames never trigger a deepfake ruling."
+      />
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".mp4,.mov,.avi,.mkv,.webm"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) stageFile(f);
+          e.target.value = '';
+        }}
+      />
+
+      <div
+        onClick={() => !busy && inputRef.current?.click()}
+        className="border border-dashed border-[#3C3731] hover:border-[#C96A3A] bg-[#151310] px-6 py-8 text-center cursor-pointer transition"
+      >
+        <UploadCloud className="w-5 h-5 text-[#C96A3A] mx-auto mb-2" />
+        <div className="text-sm font-medium text-[#F2EFE9]">
+          {file ? `Selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)` : 'Click to upload a video (MP4, MOV, AVI, MKV, WEBM · max 100 MB)'}
+        </div>
+      </div>
+
+      {error && <InlineAlert tone="error">{error}</InlineAlert>}
+
+      {previewUrl && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-px bg-[#2A2723] border border-[#2A2723]">
+          <div className="lg:col-span-7 bg-[#0A0908] p-4 flex items-center justify-center">
+            <video src={previewUrl} controls className="max-h-[340px] w-full" />
+          </div>
+          <div className="lg:col-span-5 bg-[#171512] p-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C96A3A] inline-flex items-center gap-1.5">
+                <Film className="w-3.5 h-3.5" /> Sampling Configuration
+              </div>
+              <label className="block space-y-2 text-xs text-[#C8C0B5]">
+                <span className="font-mono text-[11px]">Sampled Frames: {maxFrames}</span>
+                <input type="range" min={4} max={16} value={maxFrames} onChange={(e) => setMaxFrames(+e.target.value)} className="w-full lab-range" />
+              </label>
+              <p className="text-[11px] text-[#8E877D] leading-relaxed">
+                Uses frame-level spatial classification (<code className="font-mono">dima806/deepfake_vs_real_image_detection</code>) + temporal consistency heuristics. Not an end-to-end 3D VideoMAE model.
+              </p>
+            </div>
+            <button
+              onClick={runVideo}
+              disabled={busy}
+              className="w-full py-3 bg-[#C96A3A] hover:bg-[#D87A4A] text-[#11100E] font-mono text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 disabled:opacity-50 transition"
+            >
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
+              {busy ? 'Analyzing Frames & Temporal Signals…' : 'Analyze Video'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {result && (
+        <div className="space-y-6">
+          <div className={`${(result.final_verdict || '').includes('DEEPFAKE') ? 'verdict-panel-ai' : (result.final_verdict || '').includes('REAL') ? 'verdict-panel-real' : 'verdict-panel-inconclusive'} p-6 flex flex-wrap items-start justify-between gap-4`}>
+            <div className="space-y-1.5 max-w-3xl">
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#9E978C]">Video Ruling · {result.id}</div>
+              <h2 className="font-editorial text-4xl text-[#F2EFE9] leading-none">{result.final_verdict}</h2>
+              <p className="text-[13px] text-[#D7D1C8] leading-relaxed pt-1">{result.summary}</p>
+            </div>
+            <button onClick={exportPdf} className="px-4 py-2 bg-[#1E1B18] border border-[#3C3731] hover:border-[#C96A3A] text-xs font-mono text-[#F2EFE9] inline-flex items-center gap-1.5">
+              <Download className="w-3.5 h-3.5 text-[#C96A3A]" /> PDF Report
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-px bg-[#2A2723] border border-[#2A2723] font-mono text-xs">
+            {[
+              ['Resolution', `${vm.width || '—'}×${vm.height || '—'}`],
+              ['Duration', vm.duration_seconds !== undefined ? `${vm.duration_seconds}s` : '—'],
+              ['FPS / Codec', `${vm.fps || '—'} / ${vm.codec || '—'}`],
+              ['Agg. Score', result.primary_score !== null ? `${(result.primary_score * 100).toFixed(1)}%` : 'N/A'],
+              ['Hist. Corr.', tc.mean_histogram_correlation ?? '—'],
+              ['Susp. Frames', `${susp.length}/${frames.length}`],
+            ].map(([k, v]) => (
+              <div key={k as string} className="bg-[#171512] p-3.5">
+                <div className="text-[9px] uppercase tracking-[0.12em] text-[#7E776D]">{k}</div>
+                <div className="text-sm font-semibold text-[#F2EFE9] mt-1 truncate">{v}</div>
+              </div>
+            ))}
+          </div>
+
+          {chartData.length > 0 && (
+            <div className="lab-panel p-5 space-y-3">
+              <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">Frame-by-Frame Deepfake Timeline</div>
+              <div className="h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="2 3" stroke="#2A2723" vertical={false} />
+                    <XAxis dataKey="ts" tick={{ fill: '#9E978C', fontSize: 10 }} axisLine={{ stroke: '#2A2723' }} tickLine={false} />
+                    <YAxis domain={[0, 100]} tick={{ fill: '#70695F', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ background: '#171512', border: '1px solid #3C3731', borderRadius: 2, fontSize: 11.5 }} />
+                    <ReferenceLine y={65} stroke="#B84F4F" strokeDasharray="4 4" />
+                    <Bar dataKey="score" name="Deepfake %" radius={[1, 1, 0, 0]} maxBarSize={32}>
+                      {chartData.map((d, idx) => (
+                        <Cell key={idx} fill={d.suspicious ? '#B84F4F' : '#6F9E7E'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Extracted Frame Gallery */}
+          <div className="space-y-2.5">
+            <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9E978C]">Extracted Frame Evidence ({frames.length})</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {frames.map((fr) => (
+                <div key={fr.frame_index} className={`bg-[#171512] border ${fr.suspicious ? 'border-[#B84F4F]/60' : 'border-[#2A2723]'} overflow-hidden`}>
+                  {fr.thumbnail_url && <img src={fr.thumbnail_url} alt={`Frame ${fr.frame_index}`} className="w-full aspect-video object-cover bg-[#0A0908]" />}
+                  <div className="p-2.5 font-mono text-[10px] space-y-0.5">
+                    <div className="flex justify-between text-[#F2EFE9]">
+                      <span>#{fr.frame_index} · {fr.timestamp_sec}s</span>
+                      <span className={fr.suspicious ? 'text-[#E09393]' : 'text-[#9CC7A8]'}>
+                        {fr.deepfake_score !== null ? `${(fr.deepfake_score * 100).toFixed(0)}%` : 'N/A'}
+                      </span>
+                    </div>
+                    <div className="text-[#70695F]">{fr.analysis_target}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

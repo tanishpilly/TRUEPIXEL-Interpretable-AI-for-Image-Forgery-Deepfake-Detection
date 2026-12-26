@@ -141,3 +141,23 @@ class ReportRecord(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     investigation = relationship("Investigation", back_populates="reports")
+
+
+class MultimodalInvestigation(Base):
+    """Additive TRUEPIXEL V2 table for generator attribution, video, and audio cases."""
+    __tablename__ = "multimodal_investigations"
+
+    id = Column(String(36), primary_key=True, index=True)
+    modality = Column(String(32), nullable=False, index=True)  # generator_attribution | video | audio
+    filename = Column(String(255), nullable=False)
+    sha256 = Column(String(64), nullable=False, index=True)
+    file_size_bytes = Column(Integer, nullable=False)
+    media_rel_path = Column(String(255), nullable=True)
+    status = Column(String(32), default="processing", nullable=False)  # processing | completed | failed | partial_model_unavailable
+    final_verdict = Column(String(128), default="INCONCLUSIVE", nullable=False)
+    primary_score = Column(Float, nullable=True)
+    model_version = Column(String(180), nullable=True)
+    summary = Column(Text, nullable=True)
+    result_json = Column(Text, nullable=True)
+    report_rel_path = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)

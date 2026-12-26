@@ -163,8 +163,10 @@ def extract_metadata_and_provenance(raw_bytes: bytes, image_format: str) -> tupl
             if kw not in editing_hits:
                 editing_hits.append(kw)
 
-    # Check raw JUMBF / C2PA marker presence (presence check only — NOT cryptographic signature validation!)
-    has_c2pa_marker = (b"c2pa" in raw_bytes[:500_000].lower()) or (b"jumb" in raw_bytes[:500_000].lower() and b"c2pa" in raw_bytes[:500_000].lower())
+    # Real cryptographic C2PA Content Credentials verification (+ honest SynthID status)
+    from backend.forensic.provenance import verify_c2pa_bytes
+    fmt_ext_map = {"JPEG": ".jpg", "PNG": ".png", "TIFF": ".tif", "BMP": ".bmp", "WEBP": ".webp"}
+    provenance = verify_c2pa_bytes(raw_bytes, fmt_ext_map.get(image_format.upper(), ".jpg"))
     has_xmp = b"x:xmpmeta" in raw_bytes[:500_000].lower()
 
     metadata = {
@@ -178,16 +180,4 @@ def extract_metadata_and_provenance(raw_bytes: bytes, image_format: str) -> tupl
         "ai_metadata_chunk_keys": ai_chunk_hits,
     }
 
-    provenance = {
-        "c2pa_marker_detected": bool(has_c2pa_marker),
-        "c2pa_cryptographic_verification": "not_implemented_marker_scan_only",
-        "status": "marker_present_unverified" if has_c2pa_marker else "absent",
-        "explanation": (
-            "A C2PA/JUMBF byte marker was detected in the file container. "
-            "TRUEPIXEL performs marker scanning only and does NOT cryptographically validate Content Credentials signatures."
-            if has_c2pa_marker
-            else "No C2PA Content Credentials marker was detected. Missing provenance information is extremely common "
-                 "(social media, messaging apps, screenshots, and web exports routinely strip metadata) and does NOT establish manipulation."
-        ),
-    }
     return metadata, provenance

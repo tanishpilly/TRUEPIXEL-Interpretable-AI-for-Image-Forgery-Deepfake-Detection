@@ -1,0 +1,432 @@
+"""
+TRUEPIXEL V2 — Audio Synthetic Speech & Voice-Cloning Forensics Service.
+
+Architecture:
+  - Audio decoding: `soundfile` (WAV/FLAC/OGG), stdlib `wave` fallback, and
+    `imageio-ffmpeg` CLI conversion fallback (MP3/M4A/etc.) to 16 kHz mono float32.
+  - Pretrained anti-spoofing classifier: Apache-2.0 Wav2Vec2-based model
+    `MelodyMachine/Deepfake-audio-detection-V2` (lazy-loaded singleton).
+    NOT Whisper / NOT ASR — speech recognition is NEVER used as authenticity proof.
+  - Acoustic forensics: RMS energy, silence ratio, zero-crossing rate,
+    spectral centroid, spectral flatness, clipping ratio.
+  - Visualizations: real waveform PNG and real log-mel/STFT spectrogram PNG.
+  - Segment-level sliding-window inference (4-second windows, 2-second hop).
+"""
+
+from __future__ import annotations
+
+import gc
+import shutil
+import subprocess
+import tempfile
+import time
+import wave
+from pathlib import Path
+from typing import Any
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import torch
+from scipy import signal
+
+from backend.config import (
+    ALLOWED_AUDIO_EXTENSIONS,
+    AUDIO_DEEPFAKE_REPO,
+    ENABLE_V2_LAZY_MODELS,
+    RUNTIME_DIR,
+)
+
+try:
+    import soundfile as sf
+    HAS_SOUNDFILE = True
+except Exception:
+    sf = None  # type: ignore
+    HAS_SOUNDFILE = False
+
+try:
+    import imageio_ffmpeg
+    HAS_IMAGEIO_FFMPEG = True
+except Exception:
+    imageio_ffmpeg = None  # type: ignore
+    HAS_IMAGEIO_FFMPEG = False
+
+TARGET_SR = 16000
+
+
+def _to_rel(path: Path) -> str | None:
+    try:
+        return path.resolve().relative_to(RUNTIME_DIR.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+def _get_ffmpeg_exe() -> str | None:
+    sys_ff = shutil.which("ffmpeg")
+    if sys_ff:
+        return sys_ff
+    if HAS_IMAGEIO_FFMPEG:
+        try:
+            return imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return None
+    return None
+
+
+def _load_audio_mono_16k(audio_path: Path) -> tuple[np.ndarray, dict[str, Any]]:
+    """Decode audio into 16 kHz mono float32 in [-1, 1] and extract stream metadata."""
+    samples: np.ndarray | None = None
+    orig_sr = 0
+    orig_channels = 1
+    decoder_used = "unknown"
+
+    # 1. Try soundfile (WAV, FLAC, OGG, AIFF)
+    if HAS_SOUNDFILE:
+        try:
+            data, sr = sf.read(str(audio_path), dtype="float32", always_2d=True)
+            orig_sr = int(sr)
+            orig_channels = int(data.shape[1])
+            samples = data.mean(axis=1)
+            decoder_used = "soundfile"
+        except Exception:
+            samples = None
+
+    # 2. Fallback to Python stdlib wave (uncompressed PCM WAV)
+    if samples is None and audio_path.suffix.lower() == ".wav":
+        try:
+            with wave.open(str(audio_path), "rb") as wf:
+                orig_channels = wf.getnchannels()
+                orig_sr = wf.getframerate()
+                sampwidth = wf.getsampwidth()
+                nframes = wf.getnframes()
+                raw = wf.readframes(nframes)
+            if sampwidth == 2:
+                arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+            elif sampwidth == 1:
+                arr = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+            elif sampwidth == 4:
+                arr = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+            else:
+                raise ValueError(f"Unsupported WAV sample width: {sampwidth} bytes.")
+            if orig_channels > 1:
+                arr = arr.reshape(-1, orig_channels).mean(axis=1)
+            samples = arr
+            decoder_used = "stdlib_wave"
+        except Exception:
+            samples = None
+
+    # 3. Fallback to bundled ffmpeg / system ffmpeg (MP3, M4A, AAC, etc.)
+    if samples is None:
+        ff_exe = _get_ffmpeg_exe()
+        if not ff_exe:
+            raise ValueError(
+                f"Cannot decode '{audio_path.suffix}' without ffmpeg or soundfile codec support. "
+                "Upload WAV/FLAC or ensure imageio-ffmpeg/ffmpeg is installed."
+            )
+        tmp_wav = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                tmp_wav = Path(tf.name)
+            proc = subprocess.run(
+                [ff_exe, "-y", "-i", str(audio_path), "-ac", "1", "-ar", str(TARGET_SR), "-f", "wav", str(tmp_wav)],
+                capture_output=True,
+                timeout=45,
+            )
+            if proc.returncode != 0:
+                raise ValueError("FFmpeg failed to decode audio stream (invalid or unsupported format).")
+            with wave.open(str(tmp_wav), "rb") as wf:
+                orig_sr = wf.getframerate()
+                orig_channels = wf.getnchannels()
+                raw = wf.readframes(wf.getnframes())
+            samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+            decoder_used = "ffmpeg"
+        finally:
+            if tmp_wav is not None:
+                try:
+                    tmp_wav.unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+    if samples is None or len(samples) == 0:
+        raise ValueError("Audio file contains no decodable samples.")
+
+    orig_duration = len(samples) / float(max(1, orig_sr))
+    # Resample to 16 kHz for Wav2Vec2
+    if orig_sr != TARGET_SR and orig_sr > 0:
+        gcd = int(np.gcd(orig_sr, TARGET_SR))
+        up = TARGET_SR // gcd
+        down = orig_sr // gcd
+        # Limit polyphase factor for weird sample rates
+        if up > 200 or down > 200:
+            new_len = max(1, int(round(len(samples) * TARGET_SR / orig_sr)))
+            samples_16k = signal.resample(samples, new_len).astype(np.float32)
+        else:
+            samples_16k = signal.resample_poly(samples, up, down).astype(np.float32)
+    else:
+        samples_16k = samples.astype(np.float32)
+
+    samples_16k = np.clip(samples_16k, -1.0, 1.0)
+    meta = {
+        "original_sample_rate": orig_sr,
+        "target_sample_rate": TARGET_SR,
+        "original_channels": orig_channels,
+        "duration_seconds": round(orig_duration, 3),
+        "sample_count_16k": int(len(samples_16k)),
+        "decoder": decoder_used,
+    }
+    return samples_16k, meta
+
+
+def _compute_acoustic_features(y: np.ndarray, sr: int = TARGET_SR) -> dict[str, Any]:
+    rms = float(np.sqrt(np.mean(y ** 2)))
+    peak = float(np.max(np.abs(y)))
+    silence_ratio = float(np.mean(np.abs(y) < 0.01))
+    clipping_ratio = float(np.mean(np.abs(y) >= 0.99))
+    zcr = float(np.mean(np.abs(np.diff(np.signbit(y)))))
+
+    freqs, _times, Sxx = signal.spectrogram(y, fs=sr, nperseg=min(512, max(64, len(y))), noverlap=min(256, max(32, len(y) // 2)))
+    mag = np.sqrt(np.maximum(Sxx, 1e-12))
+    mag_sum = np.sum(mag, axis=0) + 1e-12
+    centroid = float(np.mean(np.sum(freqs[:, None] * mag, axis=0) / mag_sum))
+    geo_mean = np.exp(np.mean(np.log(mag + 1e-12), axis=0))
+    arith_mean = np.mean(mag, axis=0) + 1e-12
+    flatness = float(np.mean(geo_mean / arith_mean))
+
+    return {
+        "rms_energy": round(rms, 5),
+        "peak_amplitude": round(peak, 4),
+        "silence_ratio": round(silence_ratio, 4),
+        "clipping_ratio": round(clipping_ratio, 5),
+        "zero_crossing_rate": round(zcr, 4),
+        "spectral_centroid_hz": round(centroid, 1),
+        "spectral_flatness": round(flatness, 4),
+        "is_mostly_silent": bool(rms < 0.005 or silence_ratio >= 0.95),
+    }
+
+
+def _render_waveform_and_spectrogram(y: np.ndarray, out_dir: Path, sr: int = TARGET_SR) -> tuple[Path, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    wave_path = out_dir / "waveform.png"
+    spec_path = out_dir / "spectrogram.png"
+
+    # Downsample for plotting efficiency
+    step = max(1, len(y) // 4000)
+    yp = y[::step]
+    t = np.linspace(0.0, len(y) / float(sr), len(yp))
+
+    fig, ax = plt.subplots(figsize=(8.0, 2.2), dpi=130)
+    fig.patch.set_facecolor("#11100E")
+    ax.set_facecolor("#11100E")
+    ax.plot(t, yp, color="#C96A3A", linewidth=0.75)
+    ax.set_ylim(-1.05, 1.05)
+    ax.set_xlabel("Time (s)", color="#9E978C", fontsize=8)
+    ax.set_ylabel("Amplitude", color="#9E978C", fontsize=8)
+    ax.tick_params(colors="#70695F", labelsize=7)
+    for spine in ax.spines.values():
+        spine.set_color("#2A2723")
+    ax.grid(color="#2A2723", linestyle=":", linewidth=0.5, axis="y")
+    plt.tight_layout(pad=0.6)
+    fig.savefig(wave_path, facecolor="#11100E")
+    plt.close(fig)
+
+    fig2, ax2 = plt.subplots(figsize=(8.0, 2.6), dpi=130)
+    fig2.patch.set_facecolor("#11100E")
+    ax2.set_facecolor("#11100E")
+    nper = min(512, max(64, len(y)))
+    freqs, times, Sxx = signal.spectrogram(y, fs=sr, nperseg=nper, noverlap=nper // 2)
+    sdb = 10.0 * np.log10(np.maximum(Sxx, 1e-10))
+    ax2.pcolormesh(times, freqs / 1000.0, sdb, shading="gouraud", cmap="inferno")
+    ax2.set_xlabel("Time (s)", color="#9E978C", fontsize=8)
+    ax2.set_ylabel("Freq (kHz)", color="#9E978C", fontsize=8)
+    ax2.tick_params(colors="#70695F", labelsize=7)
+    for spine in ax2.spines.values():
+        spine.set_color("#2A2723")
+    plt.tight_layout(pad=0.6)
+    fig2.savefig(spec_path, facecolor="#11100E")
+    plt.close(fig2)
+
+    return wave_path, spec_path
+
+
+class AudioForensicsService:
+    """Lazy-loaded Wav2Vec2 synthetic speech / voice-cloning detector."""
+
+    def __init__(self, repo_id: str = AUDIO_DEEPFAKE_REPO) -> None:
+        self.repo_id = repo_id
+        self.version = f"wav2vec2-deepfake-v2 ({repo_id})"
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.extractor = None
+        self.model = None
+        self.fake_idx = 0
+        self.loaded = False
+        self.load_error: str | None = None
+        self.last_status = "unloaded_lazy"
+
+    def ensure_loaded(self) -> bool:
+        if self.loaded and self.model is not None and self.extractor is not None:
+            return True
+        if not ENABLE_V2_LAZY_MODELS:
+            self.load_error = "Lazy V2 model loading is disabled via TRUEPIXEL_ENABLE_V2_MODELS=0."
+            self.last_status = "disabled"
+            return False
+        try:
+            from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
+
+            self.last_status = "loading"
+            self.extractor = AutoFeatureExtractor.from_pretrained(self.repo_id)
+            model = AutoModelForAudioClassification.from_pretrained(self.repo_id)
+            model.to(self.device)
+            model.eval()
+            self.model = model
+            id2label = {int(k): str(v).lower() for k, v in (model.config.id2label or {}).items()}
+            self.fake_idx = next((k for k, v in id2label.items() if "fake" in v or "spoof" in v), 0)
+            self.loaded = True
+            self.load_error = None
+            self.last_status = "ready"
+            return True
+        except Exception as exc:
+            self.loaded = False
+            self.model = None
+            self.extractor = None
+            self.load_error = f"Failed to load audio deepfake model '{self.repo_id}': {exc}"
+            self.last_status = "error"
+            return False
+
+    def metadata_dict(self) -> dict[str, Any]:
+        return {
+            "id": "audio_deepfake_detector",
+            "model_name": "Wav2Vec2 Synthetic Speech Detector V2",
+            "task": "audio_deepfake_detection",
+            "modality": "audio",
+            "role": "synthetic_speech_classifier_lazy",
+            "architecture": "Wav2Vec2ForSequenceClassification (16 kHz mono)",
+            "version": self.version,
+            "weight_source": f"https://huggingface.co/{self.repo_id}",
+            "license": "Apache-2.0",
+            "supported_formats": sorted(e.lstrip(".").upper() for e in ALLOWED_AUDIO_EXTENSIONS),
+            "preprocessing": "Decode -> mono -> resample 16 kHz float32 -> sliding 4s windows (2s hop)",
+            "hardware_requirements": "CPU (~1.4 GB peak RAM with lazy load) or CUDA GPU; weights 360.8 MB",
+            "loaded": self.loaded,
+            "inference_status": self.last_status if self.loaded else ("disabled" if not ENABLE_V2_LAZY_MODELS else "unloaded_lazy"),
+            "error": self.load_error,
+            "limitations": [
+                "Detects acoustic artifacts typical of synthetic speech — NOT speech-to-text (Whisper is never used as authenticity evidence).",
+                "Very short (<1s), silent, heavily compressed, or music-only clips yield INCONCLUSIVE.",
+                "Modern zero-shot voice cloners and telephony/codec degradation can shift scores substantially.",
+            ],
+        }
+
+    def _score_segment(self, seg: np.ndarray) -> float:
+        inputs = self.extractor(seg, sampling_rate=TARGET_SR, return_tensors="pt", padding=True)
+        inputs = {k: v.to(self.device) for k, v in inputs.items()}
+        with torch.no_grad():
+            logits = self.model(**inputs).logits[0]
+            probs = torch.softmax(logits, dim=0).cpu().tolist()
+        del inputs, logits
+        return float(probs[self.fake_idx]) if self.fake_idx < len(probs) else 0.0
+
+    def analyze_audio(self, audio_path: Path, out_dir: Path, max_segments: int = 12) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        y, audio_meta = _load_audio_mono_16k(audio_path)
+        acoustic = _compute_acoustic_features(y, TARGET_SR)
+        wave_path, spec_path = _render_waveform_and_spectrogram(y, out_dir, TARGET_SR)
+
+        dur = audio_meta["duration_seconds"]
+        too_short = dur < 0.8
+        is_silent = acoustic["is_mostly_silent"]
+
+        model_ready = self.ensure_loaded()
+        segments: list[dict[str, Any]] = []
+        seg_scores: list[float] = []
+
+        if model_ready and not is_silent and not too_short:
+            win_len = 4 * TARGET_SR
+            hop_len = 2 * TARGET_SR
+            if len(y) <= win_len:
+                starts = [0]
+            else:
+                starts = list(range(0, max(1, len(y) - win_len + 1), hop_len))
+                if len(starts) > max_segments:
+                    step = len(starts) / float(max_segments)
+                    starts = [starts[int(i * step)] for i in range(max_segments)]
+            for s in starts:
+                e = min(len(y), s + win_len)
+                seg = y[s:e]
+                seg_rms = float(np.sqrt(np.mean(seg ** 2)))
+                if seg_rms < 0.004:
+                    segments.append({
+                        "start_sec": round(s / float(TARGET_SR), 2),
+                        "end_sec": round(e / float(TARGET_SR), 2),
+                        "synthetic_score": None,
+                        "label": "silent_skipped",
+                        "suspicious": False,
+                    })
+                    continue
+                p_fake = self._score_segment(seg)
+                seg_scores.append(p_fake)
+                segments.append({
+                    "start_sec": round(s / float(TARGET_SR), 2),
+                    "end_sec": round(e / float(TARGET_SR), 2),
+                    "synthetic_score": round(p_fake, 4),
+                    "label": "synthetic" if p_fake >= 0.5 else "human",
+                    "suspicious": bool(p_fake >= 0.65),
+                })
+
+        suspicious_segments = [seg for seg in segments if seg["suspicious"]]
+
+        if is_silent:
+            verdict = "INCONCLUSIVE"
+            agg_score = None
+            reasoning = "Recording is mostly silent or below energy threshold (RMS < 0.005). Cannot assess speech authenticity."
+        elif too_short:
+            verdict = "INCONCLUSIVE"
+            agg_score = None
+            reasoning = f"Audio duration ({dur:.2f}s) is too short (< 0.8s) for reliable Wav2Vec2 synthetic-speech classification."
+        elif not model_ready or not seg_scores:
+            verdict = "INCONCLUSIVE"
+            agg_score = None
+            reasoning = self.load_error or "Pretrained audio deepfake model unavailable; acoustic features and spectrograms generated only."
+        else:
+            agg_score = round(float(0.55 * np.median(seg_scores) + 0.45 * np.mean(seg_scores)), 4)
+            if agg_score >= 0.65:
+                verdict = "LIKELY SYNTHETIC / AI-GENERATED AUDIO"
+                reasoning = (
+                    f"Wav2Vec2 anti-spoofing classifier scored aggregated synthetic probability at {agg_score:.3f} "
+                    f"across {len(seg_scores)} speech segment(s) ({len(suspicious_segments)} segment(s) ≥ 0.65)."
+                )
+            elif agg_score <= 0.35:
+                verdict = "LIKELY HUMAN-RECORDED AUDIO"
+                reasoning = (
+                    f"Wav2Vec2 anti-spoofing classifier scored aggregated synthetic probability at {agg_score:.3f} "
+                    f"across {len(seg_scores)} speech segment(s). Note: novel voice cloners can evade acoustic detectors."
+                )
+            else:
+                verdict = "INCONCLUSIVE"
+                reasoning = (
+                    f"Borderline or mixed acoustic predictions across segments (aggregated score {agg_score:.3f}). "
+                    "Manual review recommended."
+                )
+
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        gc.collect()
+        return {
+            "status": "completed" if (model_ready and not is_silent and not too_short) else ("inconclusive_input" if (is_silent or too_short) else "partial_model_unavailable"),
+            "model_name": "Wav2Vec2 Synthetic Speech Detector V2",
+            "model_version": self.version,
+            "weight_source": f"https://huggingface.co/{self.repo_id}",
+            "license": "Apache-2.0",
+            "final_verdict": verdict,
+            "synthetic_audio_score": agg_score,
+            "reasoning": reasoning,
+            "audio_metadata": audio_meta,
+            "acoustic_features": acoustic,
+            "waveform_rel_path": _to_rel(wave_path),
+            "waveform_url": f"/media/{_to_rel(wave_path)}" if _to_rel(wave_path) else None,
+            "spectrogram_rel_path": _to_rel(spec_path),
+            "spectrogram_url": f"/media/{_to_rel(spec_path)}" if _to_rel(spec_path) else None,
+            "segments": segments,
+            "suspicious_segments": suspicious_segments,
+            "limitations": self.metadata_dict()["limitations"],
+            "inference_ms": elapsed_ms,
+        }

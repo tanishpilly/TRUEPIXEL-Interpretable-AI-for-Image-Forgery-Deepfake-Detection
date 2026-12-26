@@ -36,6 +36,7 @@ from backend.forensic.image_io import (
     load_rgb_image,
     validate_image_bytes,
 )
+from backend.forensic.localization import build_candidate_localization
 from backend.forensic.pixel_dna import run_full_pixel_dna
 from backend.models.ai_generated_detector import AIGeneratedDetector
 from backend.models.commfor_ai_detector import CommForAIDetector
@@ -174,6 +175,7 @@ def serialize_investigation(inv: Investigation) -> dict[str, Any]:
         "verdict_summary": inv.verdict_summary,
         "metadata": _loads(inv.metadata_json, {}),
         "provenance": _loads(inv.provenance_json, {}),
+        "localization": build_candidate_localization(forensics),
         "fusion": _loads(inv.fusion_json, {}),
         "uncertainty": _loads(inv.uncertainty_json, {}),
         "graph": _loads(inv.graph_json, {"nodes": [], "edges": []}),

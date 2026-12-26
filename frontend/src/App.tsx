@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  AudioLines,
+  Cpu,
   Dna,
   Eye,
   FileText,
+  Film,
   Fingerprint,
   FlaskConical,
   GitBranch,
@@ -13,6 +16,7 @@ import {
   Menu,
   ScanSearch,
   ShieldAlert,
+  Sparkles,
   Target,
   X,
 } from 'lucide-react';
@@ -31,11 +35,18 @@ import { SandboxPage } from './pages/SandboxPage';
 import { EvidenceFusionPage, UncertaintyShieldPage } from './pages/FusionAndUncertaintyPages';
 import { TrustPassportPage } from './pages/TrustPassportPage';
 import { HistoryPage, ReportsPage } from './pages/HistoryAndReportsPages';
+import { GeneratorAttributionPage } from './pages/GeneratorAttributionPage';
+import { VideoForensicsPage } from './pages/VideoForensicsPage';
+import { AudioForensicsPage } from './pages/AudioForensicsPage';
+import { ModelRegistryPage } from './pages/ModelRegistryPage';
 
 const NAV_ITEMS: { id: PageId; label: string; icon: React.ComponentType<any>; group: string }[] = [
   // INVESTIGATION
   { id: 'command', label: 'Command Center', icon: LayoutDashboard, group: 'INVESTIGATION' },
   { id: 'scanner', label: 'Image Scanner', icon: ScanSearch, group: 'INVESTIGATION' },
+  { id: 'attribution', label: 'Generator Attribution', icon: Sparkles, group: 'INVESTIGATION' },
+  { id: 'video', label: 'Video Forensics', icon: Film, group: 'INVESTIGATION' },
+  { id: 'audio', label: 'Audio Forensics', icon: AudioLines, group: 'INVESTIGATION' },
   { id: 'history', label: 'Investigation History', icon: History, group: 'INVESTIGATION' },
   // FORENSIC ANALYSIS
   { id: 'pixeldna', label: 'PixelDNA', icon: Dna, group: 'FORENSIC ANALYSIS' },
@@ -48,6 +59,7 @@ const NAV_ITEMS: { id: PageId; label: string; icon: React.ComponentType<any>; gr
   { id: 'fusion', label: 'Evidence Fusion', icon: Layers, group: 'INTELLIGENCE' },
   { id: 'uncertainty', label: 'Uncertainty Shield', icon: ShieldAlert, group: 'INTELLIGENCE' },
   { id: 'passport', label: 'Trust Passport', icon: Fingerprint, group: 'INTELLIGENCE' },
+  { id: 'registry', label: 'Model Registry', icon: Cpu, group: 'INTELLIGENCE' },
   // REPORTING
   { id: 'reports', label: 'PDF Reports', icon: FileText, group: 'REPORTING' },
 ];
@@ -342,6 +354,9 @@ export default function App() {
                 onNavigate={setPage}
               />
             )}
+            {page === 'attribution' && <GeneratorAttributionPage />}
+            {page === 'video' && <VideoForensicsPage />}
+            {page === 'audio' && <AudioForensicsPage />}
             {page === 'pixeldna' && <PixelDnaPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'xray' && <ForensicXRayPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'graph' && <EvidenceGraphPage investigation={activeInv} onNavigate={setPage} />}
@@ -362,6 +377,7 @@ export default function App() {
             {page === 'fusion' && <EvidenceFusionPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'uncertainty' && <UncertaintyShieldPage investigation={activeInv} onNavigate={setPage} />}
             {page === 'passport' && <TrustPassportPage investigation={activeInv} onNavigate={setPage} />}
+            {page === 'registry' && <ModelRegistryPage />}
             {page === 'history' && (
               <HistoryPage history={history} onOpen={handleOpenInvestigation} onDelete={handleDeleteInvestigation} />
             )}

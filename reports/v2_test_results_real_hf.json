@@ -1,0 +1,132 @@
+{
+  "real_hf": true,
+  "passed": 25,
+  "total": 25,
+  "checks": [
+    [
+      "V1 /api/health",
+      true,
+      "v=2.0.0"
+    ],
+    [
+      "V1 /api/models/status",
+      true,
+      ""
+    ],
+    [
+      "V2 /api/models/registry",
+      true,
+      "total=11"
+    ],
+    [
+      "V2 Registry YOLO honesty",
+      true,
+      ""
+    ],
+    [
+      "V2 SynthID honest unavailable",
+      true,
+      ""
+    ],
+    [
+      "V2 C2PA absent JPEG",
+      true,
+      "lib=False v=None"
+    ],
+    [
+      "V2 C2PA rejects raw string spoof",
+      true,
+      "status=marker_present_unverified"
+    ],
+    [
+      "V2 Localization merge + honesty",
+      true,
+      ""
+    ],
+    [
+      "V2 Generator Attribution valid JPEG",
+      true,
+      "status=completed verdict=Stable Diffusion score=0.9976"
+    ],
+    [
+      "V2 Generator Attribution invalid image 400",
+      true,
+      ""
+    ],
+    [
+      "V2 Generator Attribution Midjourney -> UNKNOWN",
+      true,
+      "hints=['Midjourney']"
+    ],
+    [
+      "V2 Video valid MP4",
+      true,
+      "status=completed verdict=LIKELY REAL VIDEO frames=8"
+    ],
+    [
+      "V2 Video PDF export",
+      true,
+      "bytes=9883"
+    ],
+    [
+      "V2 Video very short -> INCONCLUSIVE",
+      true,
+      ""
+    ],
+    [
+      "V2 Video invalid bytes 400",
+      true,
+      ""
+    ],
+    [
+      "V2 Video unsupported ext 400",
+      true,
+      ""
+    ],
+    [
+      "V2 Audio mono 16k WAV",
+      true,
+      "status=completed verdict=LIKELY SYNTHETIC / AI-GENERATED AUDIO score=0.9788"
+    ],
+    [
+      "V2 Audio PDF export",
+      true,
+      "bytes=62841"
+    ],
+    [
+      "V2 Audio stereo 44.1k resampling",
+      true,
+      ""
+    ],
+    [
+      "V2 Audio silent -> INCONCLUSIVE",
+      true,
+      ""
+    ],
+    [
+      "V2 Audio very short -> INCONCLUSIVE",
+      true,
+      ""
+    ],
+    [
+      "V2 Audio invalid bytes 400",
+      true,
+      ""
+    ],
+    [
+      "V2 Audio unsupported ext 400",
+      true,
+      ""
+    ],
+    [
+      "V2 /api/multimodal/history",
+      true,
+      "total=10"
+    ],
+    [
+      "V1 Regression /api/analyze/sample (au_1)",
+      true,
+      "verdict=REAL IMAGE prov=absent"
+    ]
+  ]
+}

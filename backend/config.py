@@ -57,4 +57,26 @@ COMMFOR_VAL_RESULTS_PATH = PROJECT_ROOT / "commfor_val_jpeg_results.json"
 LOCALIZATION_METRICS_PATH = TRAINED_MODELS_DIR / "casia_localization_metrics.json"
 DATASET_REPORT_PATH = REPORTS_DIR / "dataset_inspection_report.json"
 
-APP_VERSION = "1.0.0"
+# --- TRUEPIXEL V2 Multimodal & Pretrained Model Config ---
+MULTIMODAL_DIR = RUNTIME_DIR / "multimodal"
+VIDEO_DIR = MULTIMODAL_DIR / "video"
+AUDIO_DIR = MULTIMODAL_DIR / "audio"
+ATTRIBUTION_DIR = MULTIMODAL_DIR / "attribution"
+for _d in (MULTIMODAL_DIR, VIDEO_DIR, AUDIO_DIR, ATTRIBUTION_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
+
+V2_MAX_VIDEO_BYTES = 100 * 1024 * 1024  # 100 MB
+V2_MAX_AUDIO_BYTES = 30 * 1024 * 1024   # 30 MB
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".flac", ".ogg"}
+
+# Verified Apache-2.0 Hugging Face pretrained models (lazy-loaded to protect 1 GB production containers)
+GEN_ATTRIBUTION_REPO = os.getenv("TRUEPIXEL_GEN_ATTR_REPO", "NYUAD-ComNets/NYUAD_AI-generated_images_detector")
+VIDEO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_VIDEO_DF_REPO", "dima806/deepfake_vs_real_image_detection")
+AUDIO_DEEPFAKE_REPO = os.getenv("TRUEPIXEL_AUDIO_DF_REPO", "MelodyMachine/Deepfake-audio-detection-V2")
+# Allow lazy HF download/loading in local/GPU envs; set "0" on constrained 1 GB containers if desired
+ENABLE_V2_LAZY_MODELS = os.getenv("TRUEPIXEL_ENABLE_V2_MODELS", "1").strip().lower() not in ("0", "false", "no")
+# Explicit media retention policy (days before cleanup script removes uploaded V2 media)
+MEDIA_RETENTION_DAYS = int(os.getenv("TRUEPIXEL_MEDIA_RETENTION_DAYS", "7"))
+
+APP_VERSION = "2.0.0"

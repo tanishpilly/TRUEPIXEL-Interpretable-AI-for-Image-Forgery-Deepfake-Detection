@@ -1,4 +1,4 @@
-import type { DemoSample, HistorySummary, Investigation } from '../types/forensics';
+import type { DemoSample, HistorySummary, Investigation, MultimodalCase, RegistryModel } from '../types/forensics';
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 export const IS_BACKEND_UNCONFIGURED_PROD = !import.meta.env.DEV && !API_BASE;
@@ -219,4 +219,61 @@ export const api = {
     }).then(handleJson<{ investigation_id: string; format: string; download_url: string }>);
     return { ...res, download_url: resolveApiUrl(res.download_url) };
   },
+
+  // --- TRUEPIXEL V2 Multimodal & Model Registry Endpoints ---
+  modelsRegistry: () =>
+    fetch(`${API_BASE}/api/models/registry`).then(handleJson<{ summary: Record<string, number>; models: RegistryModel[] }>),
+
+  analyzeGeneratorAttribution: async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const data = await fetch(`${API_BASE}/api/analyze/generator-attribution`, { method: 'POST', body: fd }).then(handleJson<MultimodalCase>);
+    return hydrateMultimodal(data);
+  },
+
+  analyzeVideo: async (file: File, maxFrames = 12) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const data = await fetch(`${API_BASE}/api/analyze/video?max_frames=${maxFrames}`, { method: 'POST', body: fd }).then(handleJson<MultimodalCase>);
+    return hydrateMultimodal(data);
+  },
+
+  analyzeAudio: async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const data = await fetch(`${API_BASE}/api/analyze/audio`, { method: 'POST', body: fd }).then(handleJson<MultimodalCase>);
+    return hydrateMultimodal(data);
+  },
+
+  multimodalHistory: async (modality?: string) => {
+    const q = modality ? `?modality=${encodeURIComponent(modality)}` : '';
+    const data = await fetch(`${API_BASE}/api/multimodal/history${q}`).then(handleJson<{ items: MultimodalCase[]; total: number }>);
+    return { ...data, items: (data.items || []).map(hydrateMultimodal) };
+  },
+
+  exportMultimodalReport: async (id: string, format: 'pdf' | 'json' = 'pdf') => {
+    const res = await fetch(`${API_BASE}/api/multimodal/${encodeURIComponent(id)}/export?format=${format}`, {
+      method: 'POST',
+    }).then(handleJson<{ investigation_id: string; format: string; download_url: string }>);
+    return { ...res, download_url: resolveApiUrl(res.download_url) };
+  },
 };
+
+function hydrateMultimodal(c: MultimodalCase): MultimodalCase {
+  const res = { ...(c.result || {}) };
+  if (Array.isArray(res.frames)) {
+    res.frames = res.frames.map((f: any) => ({
+      ...f,
+      thumbnail_url: f.thumbnail_url ? resolveApiUrl(f.thumbnail_url) : null,
+    }));
+  }
+  if (res.waveform_url) res.waveform_url = resolveApiUrl(res.waveform_url);
+  if (res.spectrogram_url) res.spectrogram_url = resolveApiUrl(res.spectrogram_url);
+  return {
+    ...c,
+    media_url: c.media_url ? resolveApiUrl(c.media_url) : null,
+    report_download_url: resolveApiUrl(c.report_download_url),
+    json_download_url: resolveApiUrl(c.json_download_url),
+    result: res,
+  };
+}

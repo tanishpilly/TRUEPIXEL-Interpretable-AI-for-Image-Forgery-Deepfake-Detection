@@ -16,7 +16,12 @@ scipy>=1.12.0
 opencv-python>=4.9.0
 pillow>=10.2.0
 
-# Forensics, Metadata & PDF Reporting
+# Forensics, Metadata, Provenance & PDF Reporting
 piexif>=1.1.3
+c2pa-python>=0.6.0
 reportlab>=4.1.0
 matplotlib>=3.8.0
+
+# Multimodal Video & Audio Forensics (TRUEPIXEL V2)
+soundfile>=0.12.1
+imageio-ffmpeg>=0.5.1
