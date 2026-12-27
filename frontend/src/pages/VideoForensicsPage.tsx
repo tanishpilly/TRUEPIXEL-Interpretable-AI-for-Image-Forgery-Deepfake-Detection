@@ -1,10 +1,10 @@
-import React, { useRef, useState } from 'react';
-import { Download, Film, Loader2, ScanLine, UploadCloud } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Download, Film, Loader2, ScanLine, Trash2, UploadCloud } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ForensicStructurePanel } from '../components/ForensicStructurePanel';
 import { InlineAlert, SectionHeader } from '../components/ShellComponents';
+import { useVideoForensics } from '../context/VideoForensicsContext';
 import { api } from '../services/api';
-import type { MultimodalCase } from '../types/forensics';
 
 export function VideoForensicsPage({
   v2LazyEnabled = true,
@@ -14,38 +14,23 @@ export function VideoForensicsPage({
   onnxSubprocessEnabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [maxFrames, setMaxFrames] = useState(10);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<MultimodalCase | null>(null);
+  const {
+    file,
+    previewUrl,
+    maxFrames,
+    busy,
+    error,
+    result,
+    setMaxFrames,
+    setError,
+    stageFile,
+    clearVideo,
+    runVideo: runVideoAnalysis,
+  } = useVideoForensics();
 
-  const MAX_VIDEO_BYTES = 150 * 1024 * 1024;
-  const stageFile = (f: File) => {
-    if (f.size > MAX_VIDEO_BYTES) {
-      setError(`Video is ${(f.size / (1024 * 1024)).toFixed(1)} MB — maximum allowed size is 150 MB.`);
-      return;
-    }
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setFile(f);
-    setPreviewUrl(URL.createObjectURL(f));
-    setResult(null);
-    setError(null);
-  };
-
-  const runVideo = async () => {
-    if (!file || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const data = await api.analyzeVideo(file, maxFrames);
-      setResult(data);
-    } catch (e: any) {
-      setError(e?.message || 'Video analysis failed.');
-    } finally {
-      setBusy(false);
-    }
+  const runVideo = () => {
+    const effective = !v2LazyEnabled && onnxSubprocessEnabled ? Math.min(maxFrames, 6) : maxFrames;
+    void runVideoAnalysis(effective);
   };
 
   const exportPdf = async () => {
@@ -108,8 +93,15 @@ export function VideoForensicsPage({
       >
         <UploadCloud className="w-5 h-5 text-[#C96A3A] mx-auto mb-2" />
         <div className="text-sm font-medium text-[#F2EFE9]">
-          {file ? `Selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)` : 'Click to upload a video (MP4, MOV, AVI, MKV, WEBM · max 150 MB)'}
+          {file
+            ? `Selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB · ${file.type || 'video/*'})`
+            : 'Click to upload a video (MP4, MOV, AVI, MKV, WEBM · max 150 MB)'}
         </div>
+        {file && (
+          <div className="mt-1.5 text-[11px] font-mono text-[#8E877D]">
+            Staged in memory across tab switches — click to replace
+          </div>
+        )}
       </div>
 
       {error && <InlineAlert tone="error">{error}</InlineAlert>}
@@ -121,8 +113,18 @@ export function VideoForensicsPage({
           </div>
           <div className="lg:col-span-5 bg-[#171512] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-3">
-              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C96A3A] inline-flex items-center gap-1.5">
-                <Film className="w-3.5 h-3.5" /> Sampling Configuration
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C96A3A] inline-flex items-center gap-1.5">
+                  <Film className="w-3.5 h-3.5" /> Sampling Configuration
+                </div>
+                <button
+                  type="button"
+                  onClick={clearVideo}
+                  disabled={busy}
+                  className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#9E978C] hover:text-[#E09393] inline-flex items-center gap-1 disabled:opacity-40 transition"
+                >
+                  <Trash2 className="w-3 h-3" /> Clear
+                </button>
               </div>
               <label className="block space-y-2 text-xs text-[#C8C0B5]">
                 <span className="font-mono text-[11px]">

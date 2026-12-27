@@ -37,6 +37,7 @@ import { TrustPassportPage } from './pages/TrustPassportPage';
 import { HistoryPage, ReportsPage } from './pages/HistoryAndReportsPages';
 import { GeneratorAttributionPage } from './pages/GeneratorAttributionPage';
 import { VideoForensicsPage } from './pages/VideoForensicsPage';
+import { VideoForensicsProvider } from './context/VideoForensicsContext';
 import { AudioForensicsPage } from './pages/AudioForensicsPage';
 import { ModelRegistryPage } from './pages/ModelRegistryPage';
 
@@ -297,6 +298,7 @@ export default function App() {
   );
 
   return (
+    <VideoForensicsProvider>
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#11100E] text-[#F2EFE9]">
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[#0D0C0A] border-b border-[#2A2723]">
@@ -430,5 +432,6 @@ export default function App() {
         </AnimatePresence>
       </main>
     </div>
+    </VideoForensicsProvider>
   );
 }
