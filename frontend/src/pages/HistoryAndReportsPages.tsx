@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Download, FileJson, FileText, Loader2, Search, Trash2 } from 'lucide-react';
 import { EmptyInvestigationState, InlineAlert, SectionHeader, VerdictBadge } from '../components/ShellComponents';
-import { api } from '../services/api';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import type { HistorySummary, Investigation, PageId } from '../types/forensics';
 
 export function HistoryPage({
@@ -13,8 +13,7 @@ export function HistoryPage({
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
-  const [filter, setFilter] = useState<string>('all');
-  const [query, setQuery] = useState<string>('');
+  const { historyFilter: filter, setHistoryFilter: setFilter, historyQuery: query, setHistoryQuery: setQuery } = useWorkspaceState();
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -162,26 +161,15 @@ export function ReportsPage({
   investigation: Investigation | null;
   onNavigate: (p: PageId) => void;
 }) {
-  const [busy, setBusy] = useState<'pdf' | 'json' | null>(null);
-  const [downloadLink, setDownloadLink] = useState<{ format: string; url: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { reportBusy: busy, reportLink, reportError: error, runReportExport } = useWorkspaceState();
+  const downloadLink = reportLink && investigation && reportLink.invId === investigation.id ? reportLink : null;
 
   if (!investigation) {
     return <EmptyInvestigationState moduleName="PDF Investigation Reports" onNavigate={onNavigate} />;
   }
 
-  const handleExport = async (fmt: 'pdf' | 'json') => {
-    setError(null);
-    setBusy(fmt);
-    try {
-      const res = await api.exportReport(investigation.id, fmt);
-      setDownloadLink({ format: fmt.toUpperCase(), url: res.download_url });
-      window.open(res.download_url, '_blank');
-    } catch (e: any) {
-      setError(e.message || 'Export failed.');
-    } finally {
-      setBusy(null);
-    }
+  const handleExport = (fmt: 'pdf' | 'json') => {
+    void runReportExport(investigation.id, fmt);
   };
 
   const sections = [

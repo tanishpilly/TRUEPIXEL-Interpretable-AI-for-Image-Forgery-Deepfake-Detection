@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Activity, Loader2, Play } from 'lucide-react';
 import {
   Bar,
@@ -12,7 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import { EmptyInvestigationState, InlineAlert, SectionHeader } from '../components/ShellComponents';
-import { api } from '../services/api';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import type { Investigation, PageId } from '../types/forensics';
 
 export function CrossExamPage({
@@ -24,8 +24,7 @@ export function CrossExamPage({
   onUpdated: (inv: Investigation) => void;
   onNavigate: (p: PageId) => void;
 }) {
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { ceRunning: running, ceError: error, runCrossExam } = useWorkspaceState();
 
   if (!investigation) {
     return <EmptyInvestigationState moduleName="Cross-Examination Lab" onNavigate={onNavigate} />;
@@ -33,17 +32,8 @@ export function CrossExamPage({
 
   const latest = investigation.cross_exams?.[investigation.cross_exams.length - 1] || null;
 
-  const handleRun = async () => {
-    setError(null);
-    setRunning(true);
-    try {
-      const res = await api.runCrossExam(investigation.id, 'forgery_detector');
-      onUpdated(res.investigation);
-    } catch (e: any) {
-      setError(e.message || 'Cross-Examination failed.');
-    } finally {
-      setRunning(false);
-    }
+  const handleRun = () => {
+    void runCrossExam(investigation.id, onUpdated);
   };
 
   const chartData = (latest?.transforms || [])

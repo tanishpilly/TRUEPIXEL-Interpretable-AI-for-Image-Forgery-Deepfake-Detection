@@ -38,6 +38,7 @@ import { HistoryPage, ReportsPage } from './pages/HistoryAndReportsPages';
 import { GeneratorAttributionPage } from './pages/GeneratorAttributionPage';
 import { VideoForensicsPage } from './pages/VideoForensicsPage';
 import { VideoForensicsProvider } from './context/VideoForensicsContext';
+import { WorkspaceStateProvider } from './context/WorkspaceStateContext';
 import { AudioForensicsPage } from './pages/AudioForensicsPage';
 import { ModelRegistryPage } from './pages/ModelRegistryPage';
 
@@ -298,6 +299,7 @@ export default function App() {
   );
 
   return (
+    <WorkspaceStateProvider>
     <VideoForensicsProvider>
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#11100E] text-[#F2EFE9]">
       {/* Mobile Header */}
@@ -433,5 +435,6 @@ export default function App() {
       </main>
     </div>
     </VideoForensicsProvider>
+    </WorkspaceStateProvider>
   );
 }

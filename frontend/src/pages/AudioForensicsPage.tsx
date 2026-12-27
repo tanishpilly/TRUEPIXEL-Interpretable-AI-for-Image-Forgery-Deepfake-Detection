@@ -1,56 +1,15 @@
-import React, { useRef, useState } from 'react';
-import { AudioLines, Download, Loader2, ScanLine, UploadCloud } from 'lucide-react';
+import React, { useRef } from 'react';
+import { AudioLines, Download, Loader2, ScanLine, Trash2, UploadCloud } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ForensicStructurePanel } from '../components/ForensicStructurePanel';
 import { InlineAlert, SectionHeader } from '../components/ShellComponents';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import { api } from '../services/api';
-import type { MultimodalCase } from '../types/forensics';
-
-const ALLOWED_AUDIO_EXTS = ['.wav', '.mp3', '.m4a', '.flac', '.ogg'];
-const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
 
 export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<MultimodalCase | null>(null);
-
-  const stageFile = (f: File) => {
-    const lower = f.name.toLowerCase();
-    if (!ALLOWED_AUDIO_EXTS.some((ext) => lower.endsWith(ext))) {
-      setError(`Unsupported audio format. Allowed: ${ALLOWED_AUDIO_EXTS.join(', ').toUpperCase()}.`);
-      return;
-    }
-    if (f.size === 0) {
-      setError('Selected audio file is empty (0 bytes).');
-      return;
-    }
-    if (f.size > MAX_AUDIO_BYTES) {
-      setError(`Audio file exceeds 30 MB limit (${(f.size / (1024 * 1024)).toFixed(1)} MB).`);
-      return;
-    }
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setFile(f);
-    setPreviewUrl(URL.createObjectURL(f));
-    setResult(null);
-    setError(null);
-  };
-
-  const runAudio = async () => {
-    if (!file || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const data = await api.analyzeAudio(file);
-      setResult(data);
-    } catch (e: any) {
-      setError(e?.message || 'Audio analysis failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { audio } = useWorkspaceState();
+  const { file, previewUrl, busy, error, result, setError, stageFile, clearFile, run: runAudio } = audio;
 
   const exportPdf = async () => {
     if (!result) return;
@@ -115,8 +74,18 @@ export function AudioForensicsPage({ v2LazyEnabled = true }: { v2LazyEnabled?: b
       {previewUrl && (
         <div className="lab-panel p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex-1 space-y-2">
-            <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C96A3A] inline-flex items-center gap-1.5">
-              <AudioLines className="w-3.5 h-3.5" /> Audio Preview
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C96A3A] inline-flex items-center gap-1.5">
+                <AudioLines className="w-3.5 h-3.5" /> Audio Preview
+              </div>
+              <button
+                type="button"
+                onClick={clearFile}
+                disabled={busy}
+                className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#9E978C] hover:text-[#E09393] inline-flex items-center gap-1 disabled:opacity-40 transition"
+              >
+                <Trash2 className="w-3 h-3" /> Clear
+              </button>
             </div>
             <audio src={previewUrl} controls className="w-full" />
           </div>

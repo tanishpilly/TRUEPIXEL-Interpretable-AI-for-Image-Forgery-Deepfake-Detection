@@ -1,9 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { AlertTriangle, Cpu, Download, FileImage, Loader2, ScanLine, Shield, UploadCloud } from 'lucide-react';
+import React, { useRef } from 'react';
+import { AlertTriangle, Cpu, Download, FileImage, Loader2, ScanLine, Shield, Trash2, UploadCloud } from 'lucide-react';
 import { ForensicStructurePanel } from '../components/ForensicStructurePanel';
 import { InlineAlert, SectionHeader } from '../components/ShellComponents';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import { api } from '../services/api';
-import type { MultimodalCase } from '../types/forensics';
 
 export function GeneratorAttributionPage({
   v2LazyEnabled = true,
@@ -13,33 +13,8 @@ export function GeneratorAttributionPage({
   onnxSubprocessEnabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<MultimodalCase | null>(null);
-
-  const stageFile = (f: File) => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setFile(f);
-    setPreviewUrl(URL.createObjectURL(f));
-    setResult(null);
-    setError(null);
-  };
-
-  const runAttribution = async () => {
-    if (!file || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const data = await api.analyzeGeneratorAttribution(file);
-      setResult(data);
-    } catch (e: any) {
-      setError(e?.message || 'Generator attribution failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { attribution } = useWorkspaceState();
+  const { file, previewUrl, busy, error, result, setError, stageFile, clearFile, run: runAttribution } = attribution;
 
   const exportPdf = async () => {
     if (!result) return;
@@ -110,8 +85,18 @@ export function GeneratorAttributionPage({
           </div>
           <div className="lg:col-span-6 bg-[#171512] p-5 flex flex-col justify-between gap-4">
             <div className="space-y-3">
-              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C96A3A] flex items-center gap-1.5">
-                <FileImage className="w-3.5 h-3.5" /> Attribution Scope
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C96A3A] flex items-center gap-1.5">
+                  <FileImage className="w-3.5 h-3.5" /> Attribution Scope
+                </div>
+                <button
+                  type="button"
+                  onClick={clearFile}
+                  disabled={busy}
+                  className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#9E978C] hover:text-[#E09393] inline-flex items-center gap-1 disabled:opacity-40 transition"
+                >
+                  <Trash2 className="w-3 h-3" /> Clear
+                </button>
               </div>
               <p className="text-xs text-[#B8B0A5] leading-relaxed">
                 This module runs <code className="font-mono text-[#F2EFE9]">NYUAD-ComNets/NYUAD_AI-generated_images_detector</code>{' '}

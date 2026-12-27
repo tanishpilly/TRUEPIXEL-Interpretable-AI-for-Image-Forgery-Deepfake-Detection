@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Columns2, Layers, ZoomIn, ZoomOut } from 'lucide-react';
 import { EmptyInvestigationState, SectionHeader } from '../components/ShellComponents';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import type { Investigation, PageId } from '../types/forensics';
 
 interface LayerOpt {
@@ -19,10 +20,16 @@ export function ForensicXRayPage({
   investigation: Investigation | null;
   onNavigate: (p: PageId) => void;
 }) {
-  const [opacity, setOpacity] = useState(0.75);
-  const [mode, setMode] = useState<'overlay' | 'sidebyside'>('overlay');
-  const [zoom, setZoom] = useState(1);
-  const [selectedId, setSelectedId] = useState('');
+  const {
+    xrayOpacity: opacity,
+    setXrayOpacity: setOpacity,
+    xrayMode: mode,
+    setXrayMode: setMode,
+    xrayZoom: zoom,
+    setXrayZoom: setZoom,
+    xraySelectedId: selectedId,
+    setXraySelectedId: setSelectedId,
+  } = useWorkspaceState();
 
   const layers: LayerOpt[] = useMemo(() => {
     if (!investigation) return [];

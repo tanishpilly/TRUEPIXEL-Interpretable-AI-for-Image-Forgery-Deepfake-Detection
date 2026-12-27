@@ -19,7 +19,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { IndicatorPill, InlineAlert, SectionHeader } from '../components/ShellComponents';
-import { api } from '../services/api';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import type { DemoSample, Investigation, PageId } from '../types/forensics';
 
 const PIPELINE_STAGES = [
@@ -106,164 +106,53 @@ export function ImageScannerPage({
   onNavigate: (p: PageId) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const scanTokenRef = useRef(0);
   const resultAnchorRef = useRef<HTMLDivElement>(null);
 
   const [dragOver, setDragOver] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewDims, setPreviewDims] = useState<{ w: number; h: number } | null>(null);
-  const [previewSample, setPreviewSample] = useState<DemoSample | null>(null);
-
-  const [localResult, setLocalResult] = useState<Investigation | null>(null);
-  const [scanning, setScanning] = useState(false);
-  const [activeStage, setActiveStage] = useState<number>(-1);
-  const [error, setError] = useState<string | null>(null);
   const [copiedHash, setCopiedHash] = useState(false);
+
+  const { scanner } = useWorkspaceState();
+  const {
+    selectedFile,
+    previewUrl,
+    previewDims,
+    previewSample,
+    localResult,
+    scanning,
+    activeStage,
+    error,
+  } = scanner;
 
   // Sync when a saved case is opened from History (no staged local file)
   useEffect(() => {
     if (activeInvestigation && !selectedFile && !previewSample && !scanning) {
-      setLocalResult(activeInvestigation);
+      scanner.syncFromActive(activeInvestigation);
     }
-  }, [activeInvestigation, selectedFile, previewSample, scanning]);
+  }, [activeInvestigation, selectedFile, previewSample, scanning, scanner]);
 
-  // Clean up object URL on unmount or file change
-  useEffect(() => {
-    return () => {
-      if (previewUrl && previewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(previewUrl);
-      }
-    };
-  }, [previewUrl]);
-
-  // Honest stage pacing while single HTTP request is in flight
-  useEffect(() => {
-    if (!scanning) return;
-    setActiveStage(0);
-    const timers = [
-      window.setTimeout(() => setActiveStage((s) => (s < 1 ? 1 : s)), 380),
-      window.setTimeout(() => setActiveStage((s) => (s < 2 ? 2 : s)), 1100),
-      window.setTimeout(() => setActiveStage((s) => (s < 3 ? 3 : s)), 2100),
-    ];
-    return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [scanning]);
+  const scrollResult = () => {
+    window.setTimeout(() => {
+      resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 120);
+  };
 
   const stageFile = (file: File) => {
-    scanTokenRef.current += 1;
-    if (previewUrl && previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    const objUrl = URL.createObjectURL(file);
-    setSelectedFile(file);
-    setPreviewSample(null);
-    setPreviewUrl(objUrl);
-    setPreviewDims(null);
-    setLocalResult(null);
-    onInvestigated(null);
-    setError(null);
-    setScanning(false);
-    setActiveStage(-1);
     setCopiedHash(false);
-
-    const probe = new Image();
-    probe.onload = () => setPreviewDims({ w: probe.naturalWidth, h: probe.naturalHeight });
-    probe.onerror = () => setPreviewDims(null);
-    probe.src = objUrl;
+    scanner.stageFile(file, () => onInvestigated(null));
   };
 
   const resetAll = () => {
-    scanTokenRef.current += 1;
-    if (previewUrl && previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    setSelectedFile(null);
-    setPreviewSample(null);
-    setPreviewUrl(null);
-    setPreviewDims(null);
-    setLocalResult(null);
-    onInvestigated(null);
-    setError(null);
-    setScanning(false);
-    setActiveStage(-1);
     setCopiedHash(false);
+    scanner.resetAll(() => onInvestigated(null));
   };
 
   const runScan = async () => {
-    if (scanning) return;
-    if (!selectedFile && !previewSample) return;
-
-    const myToken = ++scanTokenRef.current;
-    setError(null);
-    setLocalResult(null);
-    setScanning(true);
-    setActiveStage(0);
-
-    try {
-      const inv = selectedFile
-        ? await api.analyzeImage(selectedFile)
-        : await api.analyzeSample(previewSample!.id);
-
-      if (myToken !== scanTokenRef.current) return;
-      setActiveStage(4);
-      setLocalResult(inv);
-      onInvestigated(inv);
-      if (!previewDims && inv.width && inv.height) {
-        setPreviewDims({ w: inv.width, h: inv.height });
-      }
-      window.setTimeout(() => {
-        resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 120);
-    } catch (e: any) {
-      if (myToken !== scanTokenRef.current) return;
-      setError(
-        e?.message ||
-          'Image scan failed. Verify the file is a valid image (JPEG, PNG, TIFF, BMP, WEBP ≤ 15 MB) and the backend is running.'
-      );
-      setActiveStage(-1);
-    } finally {
-      if (myToken === scanTokenRef.current) {
-        setScanning(false);
-      }
-    }
+    await scanner.runScan(onInvestigated, scrollResult);
   };
 
   const handleSampleClick = async (s: DemoSample) => {
-    if (scanning) return;
-    const myToken = ++scanTokenRef.current;
-    if (previewUrl && previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    setSelectedFile(null);
-    setPreviewSample(s);
-    setPreviewUrl(s.image_url);
-    setPreviewDims(null);
-    setLocalResult(null);
-    onInvestigated(null);
-    setError(null);
     setCopiedHash(false);
-    setScanning(true);
-    setActiveStage(0);
-
-    try {
-      const inv = await api.analyzeSample(s.id);
-      if (myToken !== scanTokenRef.current) return;
-      setActiveStage(4);
-      setLocalResult(inv);
-      onInvestigated(inv);
-      setPreviewDims({ w: inv.width, h: inv.height });
-      window.setTimeout(() => {
-        resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 120);
-    } catch (e: any) {
-      if (myToken !== scanTokenRef.current) return;
-      setError(e?.message || 'Failed to analyze demo sample.');
-      setActiveStage(-1);
-    } finally {
-      if (myToken === scanTokenRef.current) {
-        setScanning(false);
-      }
-    }
+    await scanner.handleSampleClick(s, onInvestigated, scrollResult);
   };
 
   const displayedPreviewUrl = previewUrl || localResult?.image_url || null;

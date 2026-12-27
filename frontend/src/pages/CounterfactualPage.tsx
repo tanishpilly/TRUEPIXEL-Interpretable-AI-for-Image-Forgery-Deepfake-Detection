@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Loader2, Target } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EmptyInvestigationState, InlineAlert, SectionHeader } from '../components/ShellComponents';
-import { api } from '../services/api';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import type { Investigation, PageId } from '../types/forensics';
 
 export function CounterfactualPage({
@@ -15,11 +15,16 @@ export function CounterfactualPage({
   onNavigate: (p: PageId) => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const [region, setRegion] = useState({ x: 0.25, y: 0.22, w: 0.3, h: 0.3 });
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
-  const [method, setMethod] = useState('compare_all');
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    cfRegion: region,
+    setCfRegion: setRegion,
+    cfMethod: method,
+    setCfMethod: setMethod,
+    cfRunning: running,
+    cfError: error,
+    runCounterfactual,
+  } = useWorkspaceState();
 
   if (!investigation) {
     return <EmptyInvestigationState moduleName="Counterfactual Investigation" onNavigate={onNavigate} />;
@@ -35,17 +40,8 @@ export function CounterfactualPage({
     };
   };
 
-  const handleRun = async () => {
-    setError(null);
-    setRunning(true);
-    try {
-      const res = await api.runCounterfactual(investigation.id, region, method, 'forgery_detector');
-      onUpdated(res.investigation);
-    } catch (e: any) {
-      setError(e.message || 'Counterfactual experiment failed.');
-    } finally {
-      setRunning(false);
-    }
+  const handleRun = () => {
+    void runCounterfactual(investigation.id, onUpdated);
   };
 
   const chartData = (latest?.comparisons || []).map((c) => ({

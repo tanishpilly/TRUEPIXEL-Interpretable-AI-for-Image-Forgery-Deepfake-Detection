@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Download, FlaskConical, Loader2, Play } from 'lucide-react';
 import { InlineAlert, SectionHeader, VerdictBadge } from '../components/ShellComponents';
-import { api } from '../services/api';
+import { useWorkspaceState } from '../context/WorkspaceStateContext';
 import type { DemoSample, Investigation, PageId } from '../types/forensics';
 
 export function SandboxPage({
@@ -15,19 +15,24 @@ export function SandboxPage({
   onInvestigated: (inv: Investigation) => void;
   onNavigate: (p: PageId) => void;
 }) {
-  const [operation, setOperation] = useState<'copy_move' | 'paste_object' | 'remove_region' | 'compress'>('copy_move');
-  const [selectedSample, setSelectedSample] = useState<string>(samples[0]?.id || 'au_1');
-  const [useActive, setUseActive] = useState<boolean>(!!activeInvestigation);
-  const [quality, setQuality] = useState(35);
-  const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    sandboxOperation: operation,
+    setSandboxOperation: setOperation,
+    sandboxSample: selectedSample,
+    setSandboxSample: setSelectedSample,
+    sandboxUseActive: useActive,
+    setSandboxUseActive: setUseActive,
+    sandboxQuality: quality,
+    setSandboxQuality: setQuality,
+    sandboxRunning: running,
+    sandboxResult: result,
+    sandboxError: error,
+    runSandbox,
+  } = useWorkspaceState();
 
-  const handleRun = async () => {
-    setError(null);
-    setRunning(true);
-    try {
-      const res = await api.sandboxManipulate({
+  const handleRun = () => {
+    void runSandbox(
+      {
         investigation_id: useActive && activeInvestigation ? activeInvestigation.id : undefined,
         sample_id: !useActive || !activeInvestigation ? selectedSample : undefined,
         operation,
@@ -36,14 +41,9 @@ export function SandboxPage({
         target_y: 0.44,
         quality,
         auto_analyze: true,
-      });
-      setResult(res);
-      if (res.investigation) onInvestigated(res.investigation);
-    } catch (e: any) {
-      setError(e.message || 'Sandbox failed.');
-    } finally {
-      setRunning(false);
-    }
+      },
+      onInvestigated,
+    );
   };
 
   return (
