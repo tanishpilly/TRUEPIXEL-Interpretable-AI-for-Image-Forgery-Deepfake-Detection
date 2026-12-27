@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -26,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import (
     AIGEN_METRICS_PATH,
+    ALLOWED_VIDEO_EXTENSIONS,
     APP_VERSION,
     CASIA_ARCHIVE_DEFAULT,
     CIFAKE_INSPECTION_PATH,
@@ -36,13 +38,17 @@ from backend.config import (
     GENERATED_REPORTS_DIR,
     MAX_ACTIVE_V2_MODELS,
     MEDIA_RETENTION_DAYS,
+    MULTIMODAL_DIR,
     GENIMAGE_SEGMENT_DEFAULT,
     LOCALIZATION_METRICS_PATH,
     PROJECT_ROOT,
     RUNTIME_DIR,
     SAMPLES_DIR,
+    TEMP_DIR,
     UPLOADS_DIR,
     USE_ONNX_V1,
+    V2_MAX_VIDEO_BYTES,
+    V2_MIN_TEMP_FREE_MB,
 )
 from backend.database.db import get_db, init_db
 from backend.database.models import Investigation, MultimodalInvestigation
@@ -79,7 +85,17 @@ from backend.services.multimodal_service import (
     run_audio_forensics_case,
     run_generator_attribution_case,
     run_video_forensics_case,
+    run_video_forensics_from_path,
     serialize_multimodal,
+)
+from backend.services.storage_guard import (
+    InsufficientStorageError,
+    PayloadTooLargeError,
+    cleanup_stale_temp_dirs,
+    get_storage_diagnostics,
+    make_temp_upload_dir,
+    reclaim_raw_video_sources,
+    stream_upload_to_tempfile,
 )
 
 app = FastAPI(
@@ -127,6 +143,11 @@ def _run_serialized(fn, *args, **kwargs):
 
 # Initialize DB & model singletons (V2 multimodal models are lazy-loaded to protect 1 GB RAM containers)
 init_db()
+# Sweep any expired ephemeral temp dirs left behind by crashes/restarts (safe: never touches DB/evidence)
+try:
+    cleanup_stale_temp_dirs(TEMP_DIR, max_age_sec=3600)
+except Exception:
+    pass
 if USE_ONNX_V1:
     from backend.models.onnx_v1_detectors import (
         CifakeOnnxDetector,
@@ -164,6 +185,7 @@ def root():
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):
     total_inv = db.query(Investigation).count()
+    st = get_storage_diagnostics(RUNTIME_DIR, TEMP_DIR)
     return {
         "status": "ok",
         "service": "TRUEPIXEL",
@@ -187,6 +209,17 @@ def health(db: Session = Depends(get_db)):
         "face_detector": video_detector.face_detector_kind,
         "max_active_v2_models": MAX_ACTIVE_V2_MODELS,
         "memory_rss_mb": get_runtime_memory_mb(),
+        "storage": {
+            "total_mb": st["total_mb"],
+            "used_mb": st["used_mb"],
+            "free_mb": st["free_mb"],
+            "used_pct": st["used_pct"],
+            "temp_video_mb": st["temp_video_mb"],
+            "temp_video_files": st["temp_video_files"],
+            "warning": st["warning"],
+            "critical": st["critical"],
+            "warning_message": st["warning_message"],
+        },
         "primary_highres_ai_model": commfor_detector.version if commfor_detector.loaded else None,
         "total_investigations": total_inv,
     }
@@ -593,10 +626,31 @@ def _evict_other_v2_models(keep: str) -> None:
         audio_detector.unload()
 
 
+@app.get("/api/system/storage")
+def storage_diagnostics_endpoint():
+    """Return path-free disk, inode, temp-video, and per-category storage diagnostics."""
+    return get_storage_diagnostics(RUNTIME_DIR, TEMP_DIR)
+
+
 @app.post("/api/system/cleanup-media")
-def cleanup_media_endpoint(retention_days: int = MEDIA_RETENTION_DAYS):
-    """Remove expired V2 uploaded media/temp files to protect persistent volume space."""
-    return cleanup_expired_media(retention_days)
+def cleanup_media_endpoint(
+    retention_days: int = MEDIA_RETENTION_DAYS,
+    reclaim_raw_videos: bool = False,
+    db: Session = Depends(get_db),
+):
+    """Remove expired V2 media/temp files; optionally reclaim archived raw source MP4 blobs safely (keeps DB rows, reports & thumbnails)."""
+    result = cleanup_expired_media(retention_days)
+    result["stale_temp_cleanup"] = cleanup_stale_temp_dirs(TEMP_DIR, max_age_sec=300)
+    if reclaim_raw_videos:
+        valid_ids = {row[0] for row in db.query(MultimodalInvestigation.id).all()}
+        result["raw_video_reclaim"] = reclaim_raw_video_sources(
+            RUNTIME_DIR,
+            valid_db_ids=valid_ids,
+            remove_orphans=True,
+            max_temp_age_sec=300,
+        )
+    result["storage_after"] = get_storage_diagnostics(RUNTIME_DIR, TEMP_DIR)
+    return result
 
 
 @app.post("/api/analyze/generator-attribution")
@@ -615,16 +669,56 @@ async def analyze_generator_attribution(file: UploadFile = File(...), db: Sessio
 
 @app.post("/api/analyze/video")
 async def analyze_video_endpoint(file: UploadFile = File(...), max_frames: int = 12, db: Session = Depends(get_db)):
-    raw = await file.read()
+    filename = file.filename or "upload.mp4"
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_VIDEO_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported video format '{ext}'. Allowed: {sorted(ALLOWED_VIDEO_EXTENSIONS)}",
+        )
+    tmp_dir: Path | None = None
     try:
+        tmp_dir = make_temp_upload_dir(prefix="tpx_vid_")
+        tmp_path = tmp_dir / f"source{ext}"
+        file_size, sha256_hex = await stream_upload_to_tempfile(
+            file,
+            tmp_path,
+            max_bytes=V2_MAX_VIDEO_BYTES,
+            min_reserve_bytes=V2_MIN_TEMP_FREE_MB * 1024 * 1024,
+        )
+        if file_size <= 0:
+            raise ValueError("Uploaded video file is empty.")
+
         def _job():
             _evict_other_v2_models("video")
-            return run_video_forensics_case(db, raw, file.filename or "upload.mp4", video_detector, max_frames)
+            return run_video_forensics_from_path(
+                db=db,
+                video_path=tmp_path,
+                filename=filename,
+                sha256_hex=sha256_hex,
+                file_size_bytes=file_size,
+                video_det=video_detector,
+                max_frames=max_frames,
+            )
+
         return await run_in_threadpool(_run_serialized, _job)
+    except PayloadTooLargeError as exc:
+        raise HTTPException(status_code=413, detail=str(exc))
+    except InsufficientStorageError as exc:
+        raise HTTPException(status_code=507, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
+        if getattr(exc, "errno", None) == 28 or "No space left on device" in str(exc):
+            raise HTTPException(status_code=507, detail="Server storage is full. Please retry after cleanup.")
         raise HTTPException(status_code=500, detail=f"Video analysis failed: {exc}")
+    finally:
+        try:
+            await file.close()
+        except Exception:
+            pass
+        if tmp_dir is not None and tmp_dir.exists():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 @app.post("/api/analyze/audio")
@@ -663,6 +757,12 @@ def multimodal_delete(case_id: str, db: Session = Depends(get_db)):
     rec = db.query(MultimodalInvestigation).filter(MultimodalInvestigation.id == case_id).first()
     if not rec:
         raise HTTPException(status_code=404, detail=f"Multimodal investigation '{case_id}' not found.")
+    mod_map = {"video": "video", "audio": "audio", "generator_attribution": "attribution"}
+    subdir = mod_map.get(rec.modality)
+    if subdir and "/" not in case_id and "\\" not in case_id and ".." not in case_id:
+        case_dir = (MULTIMODAL_DIR / subdir / case_id).resolve()
+        if str(case_dir).startswith(str(MULTIMODAL_DIR.resolve())) and case_dir.exists():
+            shutil.rmtree(case_dir, ignore_errors=True)
     db.delete(rec)
     db.commit()
     return {"deleted": case_id}

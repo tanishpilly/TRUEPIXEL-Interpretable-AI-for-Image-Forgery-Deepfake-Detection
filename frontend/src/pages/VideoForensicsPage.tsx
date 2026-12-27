@@ -21,7 +21,12 @@ export function VideoForensicsPage({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MultimodalCase | null>(null);
 
+  const MAX_VIDEO_BYTES = 150 * 1024 * 1024;
   const stageFile = (f: File) => {
+    if (f.size > MAX_VIDEO_BYTES) {
+      setError(`Video is ${(f.size / (1024 * 1024)).toFixed(1)} MB — maximum allowed size is 150 MB.`);
+      return;
+    }
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setFile(f);
     setPreviewUrl(URL.createObjectURL(f));
@@ -103,7 +108,7 @@ export function VideoForensicsPage({
       >
         <UploadCloud className="w-5 h-5 text-[#C96A3A] mx-auto mb-2" />
         <div className="text-sm font-medium text-[#F2EFE9]">
-          {file ? `Selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)` : 'Click to upload a video (MP4, MOV, AVI, MKV, WEBM · max 100 MB)'}
+          {file ? `Selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)` : 'Click to upload a video (MP4, MOV, AVI, MKV, WEBM · max 150 MB)'}
         </div>
       </div>
 

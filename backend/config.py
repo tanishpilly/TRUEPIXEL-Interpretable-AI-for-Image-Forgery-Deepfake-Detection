@@ -65,8 +65,10 @@ ATTRIBUTION_DIR = MULTIMODAL_DIR / "attribution"
 for _d in (MULTIMODAL_DIR, VIDEO_DIR, AUDIO_DIR, ATTRIBUTION_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
-V2_MAX_VIDEO_BYTES = 100 * 1024 * 1024  # 100 MB
+V2_MAX_VIDEO_BYTES = int(os.getenv("TRUEPIXEL_MAX_VIDEO_MB", "150")) * 1024 * 1024  # 150 MiB streamed to ephemeral /tmp
 V2_MAX_AUDIO_BYTES = 30 * 1024 * 1024   # 30 MB
+V2_MIN_PERSISTENT_FREE_MB = int(os.getenv("TRUEPIXEL_MIN_FREE_MB", "24"))
+V2_MIN_TEMP_FREE_MB = int(os.getenv("TRUEPIXEL_MIN_TEMP_FREE_MB", "32"))
 ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".flac", ".ogg"}
 

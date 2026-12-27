@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,7 +45,13 @@ from backend.config import (
     RUNTIME_DIR,
     V2_MAX_AUDIO_BYTES,
     V2_MAX_VIDEO_BYTES,
+    V2_MIN_PERSISTENT_FREE_MB,
     VIDEO_DIR,
+)
+from backend.services.storage_guard import (
+    InsufficientStorageError,
+    PayloadTooLargeError,
+    ensure_free_space,
 )
 from backend.database.models import MultimodalInvestigation
 from backend.forensic.image_io import extract_metadata_and_provenance, load_rgb_image, validate_image_bytes
@@ -182,34 +190,53 @@ def run_generator_attribution_case(
         raise
 
 
-def run_video_forensics_case(
+def run_video_forensics_from_path(
     db: Session,
-    raw_bytes: bytes,
+    video_path: Path,
     filename: str,
+    sha256_hex: str,
+    file_size_bytes: int,
     video_det: VideoForensicsService,
     max_frames: int = 12,
 ) -> dict[str, Any]:
-    if not raw_bytes:
+    """
+    Analyze a video stored in a caller-owned ephemeral temp path.
+    Stores ONLY tiny extracted frame thumbnails (~120 KB) in persistent VIDEO_DIR;
+    NEVER copies the raw MP4 onto the persistent volume.
+    Cleans up `case_dir` automatically if analysis fails.
+    """
+    if file_size_bytes <= 0:
         raise ValueError("Uploaded video file is empty.")
-    if len(raw_bytes) > V2_MAX_VIDEO_BYTES:
-        raise ValueError(f"Video exceeds max size limit ({V2_MAX_VIDEO_BYTES // (1024*1024)} MB).")
+    if file_size_bytes > V2_MAX_VIDEO_BYTES:
+        raise PayloadTooLargeError(f"Video exceeds max size limit ({V2_MAX_VIDEO_BYTES // (1024*1024)} MB).")
     ext = Path(filename or "video.mp4").suffix.lower()
     if ext not in ALLOWED_VIDEO_EXTENSIONS:
         raise ValueError(f"Unsupported video format '{ext}'. Allowed: {sorted(ALLOWED_VIDEO_EXTENSIONS)}")
 
+    # Pre-flight check on persistent volume for tiny thumbnails + SQLite row (~2 MB + safety reserve)
+    ensure_free_space(
+        VIDEO_DIR,
+        required_bytes=2 * 1024 * 1024,
+        min_reserve_bytes=V2_MIN_PERSISTENT_FREE_MB * 1024 * 1024,
+        label="persistent",
+    )
+
     case_id = f"VID-{uuid.uuid4().hex[:10].upper()}"
     case_dir = VIDEO_DIR / case_id
-    case_dir.mkdir(parents=True, exist_ok=True)
-    video_path = case_dir / f"source{ext}"
-    video_path.write_bytes(raw_bytes)
+    try:
+        case_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        if getattr(exc, "errno", None) == 28:
+            raise InsufficientStorageError("Persistent storage volume is full; run media cleanup before uploading.") from exc
+        raise
 
     rec = MultimodalInvestigation(
         id=case_id,
         modality="video",
         filename=Path(filename).name[:250],
-        sha256=_sha256(raw_bytes),
-        file_size_bytes=len(raw_bytes),
-        media_rel_path=_to_rel(video_path),
+        sha256=sha256_hex,
+        file_size_bytes=file_size_bytes,
+        media_rel_path=None,  # Raw video is NOT retained on persistent storage
         status="processing",
     )
     db.add(rec)
@@ -217,6 +244,10 @@ def run_video_forensics_case(
 
     try:
         res = video_det.analyze_video(video_path, case_dir, max_frames=max(3, min(16, max_frames)))
+        # Point media_rel_path to first extracted thumbnail so history/detail cards have a preview
+        frames = res.get("frames") or []
+        if frames and frames[0].get("thumbnail_rel_path"):
+            rec.media_rel_path = frames[0]["thumbnail_rel_path"]
         rec.status = res["status"]
         rec.final_verdict = res["final_verdict"]
         rec.primary_score = res["video_deepfake_score"]
@@ -226,11 +257,53 @@ def run_video_forensics_case(
         db.commit()
         db.refresh(rec)
         return serialize_multimodal(rec)
+    except OSError as exc:
+        shutil.rmtree(case_dir, ignore_errors=True)
+        rec.status = "failed"
+        rec.summary = f"Video analysis storage error: {exc}"
+        db.commit()
+        if getattr(exc, "errno", None) == 28:
+            raise InsufficientStorageError("Persistent storage volume ran out of space during video analysis.") from exc
+        raise
     except Exception as exc:
+        shutil.rmtree(case_dir, ignore_errors=True)
         rec.status = "failed"
         rec.summary = f"Video analysis failed: {exc}"
         db.commit()
         raise
+
+
+def run_video_forensics_case(
+    db: Session,
+    raw_bytes: bytes,
+    filename: str,
+    video_det: VideoForensicsService,
+    max_frames: int = 12,
+) -> dict[str, Any]:
+    """Backward-compatible wrapper using an auto-deleted ephemeral temp directory."""
+    if not raw_bytes:
+        raise ValueError("Uploaded video file is empty.")
+    if len(raw_bytes) > V2_MAX_VIDEO_BYTES:
+        raise PayloadTooLargeError(f"Video exceeds max size limit ({V2_MAX_VIDEO_BYTES // (1024*1024)} MB).")
+    ext = Path(filename or "video.mp4").suffix.lower()
+    if ext not in ALLOWED_VIDEO_EXTENSIONS:
+        raise ValueError(f"Unsupported video format '{ext}'. Allowed: {sorted(ALLOWED_VIDEO_EXTENSIONS)}")
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="tpx_vid_"))
+    try:
+        tmp_path = tmp_dir / f"source{ext}"
+        tmp_path.write_bytes(raw_bytes)
+        return run_video_forensics_from_path(
+            db=db,
+            video_path=tmp_path,
+            filename=filename,
+            sha256_hex=_sha256(raw_bytes),
+            file_size_bytes=len(raw_bytes),
+            video_det=video_det,
+            max_frames=max_frames,
+        )
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def run_audio_forensics_case(
